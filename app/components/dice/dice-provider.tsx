@@ -43,6 +43,7 @@ export function useDice() {
 const KEY = "dice-settings";
 const SERVER_SETTINGS: DiceSettings = { enabled: true, sound: true, tuning: DEFAULT_TUNING, others: true };
 let cached: DiceSettings | null = null;
+const RESULT_VERSION = 2; // saved settings from before version 2 get +1.5 s on "Result stays up"
 const listeners = new Set<() => void>();
 function readSettings(): DiceSettings {
   if (cached) return cached;
@@ -51,18 +52,22 @@ function readSettings(): DiceSettings {
   try {
     const raw = localStorage.getItem(KEY);
     const saved = raw ? JSON.parse(raw) : {};
+    // 2026-11-16: the result stays up 1.5 s longer for everyone, settings saved before that too
+    const old = saved.tuning && typeof saved.tuning.resultMs === "number" && saved.v !== RESULT_VERSION;
+    const tuning = sanitizeTuning(old ? { ...saved.tuning, resultMs: saved.tuning.resultMs + 1500 } : saved.tuning);
     cached = {
       enabled: typeof saved.enabled === "boolean" ? saved.enabled : fallback.enabled,
       sound: typeof saved.sound === "boolean" ? saved.sound : fallback.sound,
-      tuning: sanitizeTuning(saved.tuning),
+      tuning,
       others: typeof saved.others === "boolean" ? saved.others : fallback.others,
     };
+    if (old) localStorage.setItem(KEY, JSON.stringify({ ...cached, v: RESULT_VERSION }));
   } catch { cached = fallback; }
   return cached!;
 }
 function writeSettings(s: DiceSettings) {
   cached = s;
-  try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...s, v: RESULT_VERSION })); } catch { /* private mode */ }
   listeners.forEach((f) => f());
 }
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
