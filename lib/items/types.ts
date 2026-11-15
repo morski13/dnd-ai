@@ -9,7 +9,10 @@ export type LibItem = {
   custom: boolean; rules: string | null; status?: string;
 };
 
-export type ItemInfo = LibItem & { description: string; contents?: { name: string; qty: number }[]; variants?: string[] };
+export type ItemInfo = LibItem & {
+  description: string; contents?: { name: string; qty: number }[]; variants?: string[];
+  weapon?: { line: string; notes: string[] } | null; // a homebrew item the app can roll as a weapon (lib/items/item-weapon.ts)
+};
 
 export type GearRow = {
   id: string; name: string; qty: number; equipped: boolean; attuned: boolean; note: string | null; source: string;

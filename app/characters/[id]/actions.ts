@@ -510,7 +510,7 @@ export async function rollForCharacter(
 /** Counts as magical against "nonmagical" resistances: spells, and weapons with a magic bonus or "+1" in the name. */
 function magicalHit(o: Option | undefined) {
   if (!o) return false;
-  return !!o.fromSpell || o.kind === "spell_attack" || (o.bonus ?? 0) > 0 || /\+\d|magic|silvered|adamantine/i.test(o.name);
+  return !!o.fromSpell || o.kind === "spell_attack" || !!o.magical || (o.bonus ?? 0) > 0 || /\+\d|magic|silvered|adamantine/i.test(o.name);
 }
 
 /** Conditions that change this d20 roll: an attack (yours and the target's), or your own save or check. */

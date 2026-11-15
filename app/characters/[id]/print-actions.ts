@@ -5,7 +5,7 @@ import { CLASSES } from "@/lib/classes";
 import { loadCharacter } from "@/lib/character-data";
 import { BLANK, type PrintData } from "@/lib/own-sheet/fields";
 import {
-  ABILITIES, allOptions, attackBonus, damageExpression, initiative, pb, saveBonus, saveDCFor, SKILLS, skillBonus,
+  ABILITIES, allOptions, attackBonus, damageText, initiative, pb, saveBonus, saveDCFor, SKILLS, skillBonus,
   spellAttackBonus, spellSaveDC, type Ability,
 } from "@/lib/rules";
 
@@ -29,7 +29,7 @@ export async function printSheet(characterId: string): Promise<{ data: PrintData
     .map((o) => ({
       name: o.name,
       bonus: o.kind === "save" ? `DC ${saveDCFor(c, o)}` : o.kind === "damage_only" ? "" : (attackBonus(c, o) >= 0 ? `+${attackBonus(c, o)}` : String(attackBonus(c, o))),
-      damage: `${damageExpression(c, o, o.level)}${o.damage_type ? ` ${o.damage_type}` : ""}`,
+      damage: damageText(c, o, o.level),
       notes: [
         o.kind === "save" && o.save_ability ? `${o.save_ability} save${o.half_on_save ? ", half on success" : ""}` : "",
         o.range ?? "", (o.level ?? 0) > 0 ? `level ${o.level} spell` : "", ACTION_NOTE[o.action ?? ""] ?? "",

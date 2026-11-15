@@ -10,6 +10,8 @@ import { spellsNamed } from "@/lib/srd-cache";
 import { cleanSheetStyle } from "@/lib/themes";
 import { TABLE_SESSION_HOURS, type TableSession } from "@/lib/roll-service";
 import { visibleParty, type PartyMember } from "./targets";
+import { loadEquipped } from "./items/equipped";
+import { gearAttacks } from "./items/item-weapon-rows";
 
 export type Resource = { name: string; max: number; used?: number; recharge?: string };
 export type Feature = { name: string; source?: string; description?: string; feat?: boolean };
@@ -51,12 +53,8 @@ export async function loadCharacter(id: string) {
   if (!userId) return empty;
 
   // Equipped gear only needs the id, so it loads at the same time as the character (not after it).
-  // .then() starts the query now; Supabase queries otherwise wait until they're awaited.
-  const gearP = supabase.from("character_items").select("name, srd_id").eq("character_id", id).eq("equipped", true).not("srd_id", "is", null)
-    .then(async ({ data: gear }) => {
-      const { data: lib } = gear?.length ? await supabase.from("srd_items").select("id, kind, data").in("id", gear.map((g) => g.srd_id as string)) : { data: [] };
-      return { gear, lib };
-    });
+  // Homebrew items are read from their own words (lib/items/item-weapon.ts), every time.
+  const gearP = loadEquipped(supabase, [id]);
 
   const first = await supabase.from("characters").select(COLUMNS).eq("id", id).maybeSingle();
   let data = first.data;
@@ -83,7 +81,7 @@ export async function loadCharacter(id: string) {
   character.hit_dice_used ??= {};
   character.homebrew ??= {};
 
-  const [{ data: spells }, { data: member }, { gear, lib }] = await Promise.all([
+  const [{ data: spells }, { data: member }, gear] = await Promise.all([
     character.spells.known.length
       ? Promise.all([spellsNamed(character.spells.known), homebrewSpells(character.campaign_id)]).then(([srd, home]) => {
         // the campaign's homebrew spells this character knows roll like any other
@@ -97,20 +95,9 @@ export async function loadCharacter(id: string) {
     gearP,
   ]);
 
-  // Equipped weapons from the Gear tab become attacks (unless the sheet already has one with that name).
-  type W = { kind: string; data: { damage?: string; type?: string; props?: string[]; range?: { long?: number; normal?: number } } | null };
-  const byId = new Map(((lib ?? []) as (W & { id: string })[]).map((x) => [x.id, x]));
-  for (const g of (gear ?? []) as { name: string; srd_id: string }[]) {
-    const w = byId.get(g.srd_id);
-    const d = w?.kind === "weapon" ? w.data : null;
-    if (!d?.damage || character.attacks.some((a) => a.name.toLowerCase() === g.name.toLowerCase())) continue;
-    const ranged = !!d.range?.long && !(d.props ?? []).includes("Thrown");
-    character.attacks.push({
-      name: g.name, kind: "weapon", damage: d.damage, damage_type: d.type?.toLowerCase(), add_mod: true,
-      ability: (d.props ?? []).includes("Finesse") ? "finesse" : ranged ? "DEX" : "STR", ranged,
-      ...(d.range?.long ? { range: `${d.range.normal}/${d.range.long} ft` } : {}),
-    });
-  }
+  // Equipped weapons from the Gear tab become attacks (unless the sheet already has one with that name):
+  // library weapons from their table, homebrew items from what their text says.
+  character.attacks.push(...gearAttacks(gear, character.attacks, character.rule_set));
 
   // Barbarians: Rage and Reckless Attack as buttons (shown, never saved back), unless the sheet already has them.
   const barb = character.class_levels.find((cl) => /^barbarian$/i.test(cl.class));

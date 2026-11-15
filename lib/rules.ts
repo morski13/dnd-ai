@@ -57,6 +57,10 @@ export type Attack = {
   then?: ThenEffect;          // what happens to me after the roll
   row_of?: string;            // a table row's effect: the table it belongs to (not listed on its own)
   text?: string;              // what a table row does, in words
+  // --- weapons from the bag (homebrew items read by lib/items/item-weapon.ts) ---
+  extra?: { dice: string; type?: string }[]; // more damage on every hit ("plus 3d10 lightning")
+  magical?: boolean;          // counts as magical against "nonmagical" resistances
+  item?: boolean;             // made from an equipped item: shown, never saved back
 };
 
 /** After a roll: things that happen to the roller. */
@@ -216,8 +220,22 @@ export function damageExpression(c: SheetCharacter, o: Attack, slotLevel?: numbe
     flat += c.spells.heal_bonus.base + c.spells.heal_bonus.per_slot_level * (slotLevel ?? level);
   }
   if (flat) parts.push(String(flat));
+  for (const x of o.extra ?? []) parts.push(x.dice);
   for (const t of activeToggles(c.homebrew, o)) parts.push(t.damage);
   return combine(...parts);
+}
+
+/** Every damage type an option deals: its own, extra item damage, active toggles ("slashing + lightning"). */
+export function damageTypesOf(c: SheetCharacter, o: Attack): string[] {
+  return [o.damage_type, ...(o.extra ?? []).map((x) => x.type), ...activeToggles(c.homebrew, o).map((t) => t.damage_type)]
+    .filter((t, i, a): t is string => !!t && a.indexOf(t) === i);
+}
+
+/** Damage written out per type for the sheet: "2d4+3 slashing + 3d10 lightning" (the roll itself is one total). */
+export function damageText(c: SheetCharacter, o: Attack, slotLevel?: number) {
+  if (!o.extra?.length) return `${damageExpression(c, o, slotLevel)} ${o.damage_type ?? ""}`.trim();
+  const main = damageExpression(c, { ...o, extra: [] }, slotLevel);
+  return [`${main} ${o.damage_type ?? ""}`.trim(), ...o.extra.map((x) => `${x.dice} ${x.type ?? ""}`.trim())].join(" + ");
 }
 
 /** What the big button on an option shows: "+5", "DC 13", "2d4+3" or "Use". */
@@ -305,7 +323,7 @@ export function planRoll(c: SheetCharacter, req: RollRequest, library: SpellInfo
         const brutal = cr.extra;
         const die = o.damage.match(/d(\d+)/)?.[1];
         const critExtra = brutal > 0 && o.kind === "weapon" && !o.ranged && die ? `${brutal}d${die}` : undefined;
-        const types = [o.damage_type, ...activeToggles(c.homebrew, o).map((t) => t.damage_type)].filter((t, i, a) => t && a.indexOf(t) === i);
+        const types = damageTypesOf(c, o);
         return {
           rollType: isHeal ? "heal" : "damage", source: o.name, expression: damageExpression(c, o, slot),
           d20: false, damageType: types.join(" + ") || undefined, critExtra, critMode: cr.mode,

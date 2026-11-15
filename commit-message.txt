@@ -1,12 +1,13 @@
-Battle maps: terrain is set up in the map editor; objects of any size and height
+Homebrew weapons: the app reads the item and rolls it like any weapon
 
-- Battle maps → Terrain: Objects (tree, boulder, bush, rocks, barrels, crates, light) placed by
-  tapping, 5 ft to 30 ft wide (1×1 to 6×6 squares) and as tall as you want; tap one to resize,
-  change its height or remove it. Ground: the brush (walls, grass, water, hazards, smoke, darkness,
-  heights). Light: bright / dim / dark and fog of war. Save terrain; fights on the map see it at once.
-- Objects' rules cover every square they take (a 10-ft tree blocks 2×2), a light shines from its
-  middle, flying over uses the object's own height.
-- The session map no longer paints; the DM gets a link to the map editor.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_014ScUJAa2LXdg6ghJqmuJE6
+- An equipped homebrew item is read from its own words every time the sheet loads: damage line or the
+  description's "Hit:" line (2d4 slashing + 3d10 lightning), the library weapon it's built on (by the DM's
+  pick or its name: "Moloch's Whip" → Whip, finesse), reach ("reach 30 ft"), range, "+N bonus", and what a
+  hit does (a save, a pull) shown on the attack. Unequip it and the attack goes away.
+- To-hit and damage use the character's own ability and proficiency, like every weapon, so a level-up or a
+  new score changes it at once. A stat block's "+15 to hit" / "(2d4 + 8)" in the text is left out.
+- Needs attunement: a plain weapon until attuned. Magic items count as magical against resistances.
+- Extra damage of another type is part of the same roll ("2d4+4 slashing + 3d10 lightning"); resistances
+  see both types. The battle map knows a written reach.
+- The item card says what the Attacks tab will show, and warns when the damage line and the text disagree.
+- Fight planner, practice fights and the live odds now count equipped weapons (library and homebrew) too.

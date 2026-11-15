@@ -15,7 +15,7 @@ import { toConfirm } from "@/lib/sheet-confirm";
 import { ConfirmNumbers } from "./parts/confirm-numbers";
 import type { Feature, FullCharacter, Resource } from "@/lib/character-data";
 import {
-  ABILITIES, SKILLS, actionOf, allOptions, damageExpression, initiative, lowestFreeSlot, mods, optionButtonLabel, pb,
+  ABILITIES, SKILLS, actionOf, allOptions, damageExpression, damageText, initiative, lowestFreeSlot, mods, optionButtonLabel, pb,
   planRoll, saveBonus, skillBonus, totalLevel, type Ability, type Option, type RollRequest, type SheetCharacter, type SpellBook, type SpellInfo,
 } from "@/lib/rules";
 import {
@@ -800,7 +800,7 @@ function describe(c: SheetCharacter, o: Option) {
     o.kind === "save" ? `${o.save_ability} save · ${dmg} ${o.damage_type ?? ""}${o.half_on_save ? " (half on save)" : ""}`
     : o.kind === "heal" ? `${dmg} healing`
     : o.kind === "boost" ? (o.damage ? `+${dmg}` : o.damage_bonus ? `+${o.damage_bonus} damage` : "")
-    : dmg ? `${dmg} ${o.damage_type ?? ""}` : "";
+    : dmg ? damageText(c, o, o.level || undefined) : "";
   const act = actionOf(o);
   return [
     main.trim(),

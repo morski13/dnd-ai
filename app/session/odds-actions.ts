@@ -10,6 +10,7 @@ import type { SpellInfo } from "@/lib/rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { touchCombat } from "@/lib/roll-service";
+import { addEquippedAttacks } from "@/lib/items/equipped";
 
 type Fail = { error: string };
 const CHAR_COLUMNS = "id, name, class_levels, ability_scores, proficiencies, spells, attacks, resources, features, hp_max, hp_current, ac";
@@ -43,6 +44,7 @@ export async function fightOddsInput(combatId: string): Promise<Fail | OddsInput
     ...c, class_levels: c.class_levels ?? [], ability_scores: c.ability_scores ?? {}, proficiencies: c.proficiencies ?? {},
     spells: c.spells ?? {}, attacks: c.attacks ?? [], resources: c.resources ?? [], features: c.features ?? [],
   })) as unknown as CharacterForSim[];
+  await addEquippedAttacks(supabase, characters); // equipped weapons (library and homebrew) fight too
   const known = [...new Set(characters.flatMap((c) => c.spells?.known ?? []))];
   const [library, history] = await Promise.all([known.length ? spellsNamed(known) : Promise.resolve([]), loadHistory(supabase, campaignId, charIds)]);
   const statsOf = (m: { name: string; ac: number | null; hp_max: number | null; stat_block: unknown }): MonsterStats | null => {

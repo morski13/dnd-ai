@@ -11,6 +11,7 @@ import type { SpellInfo } from "@/lib/rules";
 import { spellsNamed } from "@/lib/srd-cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fightOddsInput } from "./odds-actions";
+import { addEquippedAttacks } from "@/lib/items/equipped";
 
 type Fail = { error: string };
 type Db = Awaited<ReturnType<typeof requireDm>>["supabase"];
@@ -63,10 +64,11 @@ async function resolvePicks(supabase: Db, campaignId: string, plan: FightPlan) {
 async function simCharacters(supabase: Db, ids: string[]) {
   if (!ids.length) return [] as CharacterForSim[];
   const { data } = await supabase.from("characters").select(CHAR_COLUMNS).in("id", ids);
-  return ((data ?? []) as Record<string, unknown>[]).map((c) => ({
+  const chars = ((data ?? []) as Record<string, unknown>[]).map((c) => ({
     ...c, class_levels: c.class_levels ?? [], ability_scores: c.ability_scores ?? {}, proficiencies: c.proficiencies ?? {},
     spells: c.spells ?? {}, attacks: c.attacks ?? [], resources: c.resources ?? [], features: c.features ?? [],
   })) as unknown as CharacterForSim[];
+  return addEquippedAttacks(supabase, chars); // equipped weapons (library and homebrew) fight too
 }
 
 /**

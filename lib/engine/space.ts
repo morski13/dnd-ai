@@ -116,8 +116,9 @@ export function reachOf(o: { kind?: string; range?: string | null; ranged?: bool
   if (/touch/i.test(text)) return { melee: 5, normal: null, long: null };
   const reachy = /reach/i.test(`${text} ${o.note ?? ""}`) || REACH_WEAPONS.test(o.name ?? "");
   if (o.kind === "weapon") {
+    const written = text.match(/reach\s*(\d+)/i); // a written reach ("reach 30 ft", a homebrew whip)
     if (o.ranged) return { melee: null, normal: pair ? Number(pair[1]) : Number(text.match(/\d+/)?.[0] ?? 0) || null, long: pair ? Number(pair[2]) : null };
-    return { melee: reachy ? 10 : 5, normal: pair ? Number(pair[1]) : null, long: pair ? Number(pair[2]) : null };
+    return { melee: written ? Math.max(5, Number(written[1])) : reachy ? 10 : 5, normal: pair ? Number(pair[1]) : null, long: pair ? Number(pair[2]) : null };
   }
   const ft = text.match(/(\d+)\s*(?:feet|foot|ft)/i) ?? text.match(/^(\d+)$/);
   if (ft) return { melee: null, normal: Number(ft[1]), long: null };

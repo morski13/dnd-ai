@@ -6,6 +6,7 @@ import type { CharacterForSim, MonsterStats } from "@/lib/encounter/build";
 import type { SpellInfo } from "@/lib/rules";
 import { spellsNamed } from "@/lib/srd-cache";
 import { rollHistory, type RollRow } from "@/lib/encounter/luck";
+import { addEquippedAttacks } from "@/lib/items/equipped";
 
 export type SavedEntry = {
   id: string;
@@ -68,6 +69,7 @@ export async function getFight(id: string) {
     class_levels: c.class_levels ?? [], ability_scores: c.ability_scores ?? {}, proficiencies: c.proficiencies ?? {},
     spells: c.spells ?? {}, attacks: c.attacks ?? [], resources: c.resources ?? [],
   })) as unknown as CharacterForSim[];
+  await addEquippedAttacks(supabase, characters); // equipped weapons (library and homebrew) fight too
   const known = [...new Set(characters.flatMap((c) => c.spells?.known ?? []))];
   const { data: spells } = known.length
     ? { data: await spellsNamed(known) }
@@ -95,6 +97,7 @@ export async function getPractice() {
     class_levels: c.class_levels ?? [], ability_scores: c.ability_scores ?? {}, proficiencies: c.proficiencies ?? {},
     spells: c.spells ?? {}, attacks: c.attacks ?? [], resources: c.resources ?? [],
   })) as unknown as CharacterForSim[];
+  await addEquippedAttacks(supabase, characters); // equipped weapons (library and homebrew) fight too
   const known = [...new Set(characters.flatMap((c) => c.spells?.known ?? []))];
   const [{ data: spells }, history] = await Promise.all([
     known.length ? spellsNamed(known).then((data) => ({ data })) : Promise.resolve({ data: [] }),

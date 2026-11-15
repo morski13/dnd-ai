@@ -2,6 +2,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { parseRef, type ItemInfo, type ItemRef, type LibItem } from "./types";
+import { itemWeaponLine, looksLikeWeapon } from "./item-weapon";
+import { weaponOf, type LibWeaponRow } from "./item-weapon-rows";
 
 export type DB = SupabaseClient;
 
@@ -41,10 +43,17 @@ export async function lookup(db: DB, ref: ItemRef): Promise<ItemInfo | null> {
     return { ...fromSrd(d), description: d.description, contents: d.data?.contents, variants: d.data?.variants };
   }
   if (itemId) {
-    const { data } = await db.from("campaign_items").select(ITEM_COLS + ", description").eq("id", itemId).maybeSingle();
+    const { data } = await db.from("campaign_items").select(ITEM_COLS + ", description, based_on").eq("id", itemId).maybeSingle();
     if (!data) return null;
-    const d = data as unknown as ItemRow & { description: string };
-    return { ...fromItem(d), description: d.description };
+    const d = data as unknown as ItemRow & { description: string; based_on: string | null };
+    // how the app will roll it once equipped (read from the item's own words)
+    let weapon: ItemInfo["weapon"] = null;
+    if (looksLikeWeapon(d, null) || /\d+d\d+/.test(`${d.summary ?? ""} ${d.description}`)) {
+      const { data: weapons } = await db.from("srd_items").select("id, name, data").eq("kind", "weapon");
+      const w = weaponOf(d, (weapons ?? []) as LibWeaponRow[], true);
+      weapon = w ? { line: itemWeaponLine(w), notes: w.notes } : null;
+    }
+    return { ...fromItem(d), description: d.description, weapon };
   }
   return null;
 }

@@ -77,6 +77,13 @@ export function ItemDetails({ itemRef, fallbackName, children }: { itemRef: Item
           {info.description.split(/\n+/).map((p, i) => <p key={i}>{p.replace(/\*\*/g, "").replace(/\*/g, "")}</p>)}
         </div>
       )}
+      {info.weapon && (
+        <div className="mt-3 rounded-xl bg-accent-surface px-3 py-2.5 text-sm">
+          <p className="font-semibold text-accent">On the Attacks tab when equipped</p>
+          <p className="mt-0.5 text-soft">{info.weapon.line}</p>
+          {info.weapon.notes.map((n) => <p key={n} className="mt-1 text-xs text-muted">{n}</p>)}
+        </div>
+      )}
       {info.contents && (
         <p className="mt-3 text-sm text-soft"><span className="text-muted">Contains: </span>{info.contents.map((c) => `${c.qty > 1 ? c.qty + " " : ""}${c.name}`).join(", ")}</p>
       )}
