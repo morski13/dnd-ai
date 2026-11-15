@@ -2,7 +2,7 @@
 // Turns a character's data (+ the spell library) into bonuses, options and dice expressions.
 import { spellRule } from "./engine/spells";
 import { combine, signed, timesDice } from "./dice";
-import { activeToggles, critRules, type Homebrew } from "./homebrew";
+import { activeToggles, critRules, gwfFor, type Homebrew } from "./homebrew";
 
 export const ABILITIES = ["STR", "DEX", "CON", "INT", "WIS", "CHA"] as const;
 export type Ability = (typeof ABILITIES)[number];
@@ -61,6 +61,7 @@ export type Attack = {
   extra?: { dice: string; type?: string }[]; // more damage on every hit ("plus 3d10 lightning")
   magical?: boolean;          // counts as magical against "nonmagical" resistances
   item?: boolean;             // made from an equipped item: shown, never saved back
+  two_hands?: boolean;        // a melee weapon held in two hands (Two-Handed / Versatile): Great Weapon Fighting
 };
 
 /** After a roll: things that happen to the roller. */
@@ -73,6 +74,8 @@ export type ThenEffect = {
 /** One line of a roll table. `effect` is rolled like any action when the row comes up (damage, a save, healing…). */
 export type TableRow = {
   min: number; max: number; name: string; text?: string;
+  /** What stays on you while it lasts (Wild Surge: until the rage ends): put on you as an effect in a running fight. */
+  lasting?: { ac?: number; note: string } | null;
   effect?: Pick<Attack, "kind" | "damage" | "damage_type" | "save_ability" | "half_on_save" | "many" | "then" | "add_mod" | "ability"> | null;
 };
 
@@ -238,6 +241,9 @@ export function damageText(c: SheetCharacter, o: Attack, slotLevel?: number) {
   return [`${main} ${o.damage_type ?? ""}`.trim(), ...o.extra.map((x) => `${x.dice} ${x.type ?? ""}`.trim())].join(" + ");
 }
 
+/** Great Weapon Fighting on this option's damage dice (the sheet's features come along at runtime). */
+export const lowDiceFor = (c: SheetCharacter, o: Attack) => gwfFor(c as SheetCharacter & { features?: (string | { name: string })[] }, o);
+
 /** What the big button on an option shows: "+5", "DC 13", "2d4+3" or "Use". */
 export function optionButtonLabel(c: SheetCharacter, o: Attack) {
   if (o.kind === "save") return `DC ${saveDCFor(c, o)}`;
@@ -287,6 +293,7 @@ export type RollPlan = {
   critOn?: number;      // attack: lowest natural d20 that crits (Improved Critical: 19)
   critExtra?: string;   // damage: extra dice on a critical hit (Brutal Critical: "1d8")
   critMode?: "dice" | "double"; // damage: how a crit works for this character (the rules, or double what the dice rolled)
+  lowDice?: "reroll" | "min3";  // damage: Great Weapon Fighting (2014 reroll 1s and 2s, 2024 they count as 3)
 };
 
 export function planRoll(c: SheetCharacter, req: RollRequest, library: SpellInfo[] = []): RollPlan {
@@ -327,6 +334,7 @@ export function planRoll(c: SheetCharacter, req: RollRequest, library: SpellInfo
         return {
           rollType: isHeal ? "heal" : "damage", source: o.name, expression: damageExpression(c, o, slot),
           d20: false, damageType: types.join(" + ") || undefined, critExtra, critMode: cr.mode,
+          ...(req.kind === "damage" && lowDiceFor(c, o) ? { lowDice: lowDiceFor(c, o)! } : {}),
           ...spend, ...(req.kind === "damage" ? { resource: undefined } : {}),
         };
       }

@@ -8,7 +8,7 @@ import { combine, roll, type Advantage, type Rng } from "@/lib/dice";
 import { attackMods, checkMods, combine as combineAdvantage, rollWith, saveMods, type Mods } from "@/lib/engine/conditions";
 import { checkRange, reachOf } from "@/lib/engine/space";
 import { attackGeometry } from "@/lib/maps/server";
-import { campaignRules, endConcentrationEffects, whoIs } from "@/lib/engine/server";
+import { campaignRules, endConcentrationEffects, putEffect, whoIs } from "@/lib/engine/server";
 import { effectAc, effectDice } from "@/lib/engine/effects";
 import { openWindow } from "@/lib/reactions-server";
 import { applySpellRules } from "@/lib/spell-effects";
@@ -193,11 +193,14 @@ export async function rollForCharacter(
     const adv: Advantage = rules && !replay ? combineAdvantage(chosen, rules.mods) : chosen;
     let expression = rules?.mods.penalty ? combine(plan.expression, String(rules.mods.penalty)) : plan.expression;
     if (expression && rules?.extra && !replay) expression += rules.extra; // Bless +1d4, Bane −1d4
-    result = expression ? roll(expression, { advantage: adv, critical, critOn: plan.critOn, critExtra: plan.critExtra, critMode: plan.critMode, rng: replay?.rng }) : null;
+    // Great Weapon Fighting works on the app's dice (offline ones too); real dice typed in are already the final ones
+    result = expression ? roll(expression, { advantage: adv, critical, critOn: plan.critOn, critExtra: plan.critExtra, critMode: plan.critMode, rng: replay?.rng, lowDice: replay?.physical ? undefined : plan.lowDice }) : null;
   } catch (e) {
     return { error: `Can't roll "${plan.expression}": ${(e as Error).message}` };
   }
   const reasons = rules ? rollWith("normal", rules.mods).reasons.concat(rules.mods.notes) : [];
+  const gwfNote = lowDiceNote(result?.lowDice, plan.lowDice);
+  if (gwfNote) reasons.push(gwfNote);
   if (rules?.mods.autoFail) reasons.unshift(rules.mods.autoFail);
 
   const halvedFrom = parentSaved && result && request.kind === "damage" ? result.total : null;
@@ -454,6 +457,22 @@ export async function rollForCharacter(
     : plan.rollType === "other" ? (row ? `${plan.source}: ${result?.total} · ${row.name}` : result ? plan.source : `${plan.source}: used`)
     : plan.source;
 
+  // A table row that lasts (Wild Surge: Arcane armor +2 AC until the rage ends): on you in the fight, for the
+  // rage's minute (10 of your turns). Another surge (Chaotic Fury) replaces it: same name, same source.
+  if (row?.lasting && combat) {
+    try {
+      const meL = await whoIs(admin, c.campaign_id, combat.id, { characterId: c.id });
+      if (meL?.combatantId) {
+        const put = await putEffect(admin, c.campaign_id, combat.id, { characterId: c.id }, {
+          id: crypto.randomUUID(), name: opt?.name ?? "Wild Surge", conditions: [], source: { combatantId: meL.combatantId, name: c.name },
+          ends: { kind: "turns", at: "end", of: meL.combatantId, left: 10 }, note: `${row.name}: ${row.lasting.note}`,
+          ...(row.lasting.ac ? { ac: row.lasting.ac } : {}),
+        });
+        if (put) reasons.push(`${row.name} stays on you for the rage (10 rounds)${row.lasting.ac ? `: +${row.lasting.ac} AC` : ""}.`);
+      }
+    } catch { /* the effect is a help; the roll stands */ }
+  }
+
   // Things set off by spending this resource (Wild Surge when you start raging)
   let triggered: SavedRoll[] | undefined;
   if (depth === 0 && request.kind === "use" && plan.resource) {
@@ -628,7 +647,7 @@ export async function practiceRoll(
   let result: ReturnType<typeof roll> | null = null;
   try {
     const adv: Advantage = plan.d20 && (advantage === "advantage" || advantage === "disadvantage") ? advantage : "normal";
-    result = plan.expression ? roll(plan.expression, { advantage: adv, critical: crit, critOn: plan.critOn, critExtra: plan.critExtra, critMode: plan.critMode }) : null;
+    result = plan.expression ? roll(plan.expression, { advantage: adv, critical: crit, critOn: plan.critOn, critExtra: plan.critExtra, critMode: plan.critMode, lowDice: plan.lowDice }) : null;
   } catch (e) {
     return { error: `Can't roll "${plan.expression}": ${(e as Error).message}` };
   }
@@ -1180,4 +1199,12 @@ export async function confirmNumber(characterId: string, key: "ac" | "speed" | "
   const { error } = await supabase.from("characters").update(patch).eq("id", characterId);
   if (error) return { error: error.message };
   return { value };
+}
+
+/** "Great Weapon Fighting: 1 → 5, 2 → 2" (2014 rerolls) / "1 and 2 count as 3" (2024). */
+function lowDiceNote(low: { from: number; to: number }[] | undefined, mode: "reroll" | "min3" | undefined) {
+  if (!low?.length || !mode) return null;
+  return mode === "min3"
+    ? `Great Weapon Fighting: ${low.map((x) => x.from).join(", ")} counted as 3`
+    : `Great Weapon Fighting rerolled ${low.map((x) => `${x.from} → ${x.to}`).join(", ")}`;
 }

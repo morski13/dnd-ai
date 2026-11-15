@@ -3,7 +3,7 @@
 // Uses the math from 03-rules-math-reference.md §5.
 import { stats } from "./dice";
 import {
-  actionOf, attackBonus, damageExpression, lowestFreeSlot, mods, spellSaveDC,
+  actionOf, attackBonus, damageExpression, lowDiceFor, lowestFreeSlot, mods, spellSaveDC,
   type Option, type SheetCharacter,
 } from "./rules";
 
@@ -61,7 +61,7 @@ function evalOption(c: SheetCharacter, o: Option, t: Target, boosts: Option[], a
   const slot = o.level && o.level > 0 ? lowestFreeSlot(c, o.level) ?? o.level : undefined;
   if (!o.damage) return { damage: 0, heal: 0, max: 0, detail: "" };
   const expr = damageExpression(c, o, slot);
-  const s = stats(expr);
+  const s = stats(expr, lowDiceFor(c, o) ?? undefined); // Great Weapon Fighting raises the dice's average
 
   if (o.kind === "heal") return { damage: 0, heal: s.avg, max: 0, detail: `heals ${expr}` };
   if (o.kind === "damage_only") return { damage: s.avg, heal: 0, max: s.max, detail: `${expr}, no roll to hit` };

@@ -59,6 +59,7 @@ export function gearAttacks(g: GearData, existing: Attack[], ruleSet?: string | 
       name: row.name, kind: "weapon", damage: d.damage, damage_type: d.type?.toLowerCase(), add_mod: true,
       ability: (d.props ?? []).includes("Finesse") ? "finesse" : ranged ? "DEX" : "STR", ranged,
       ...(d.range?.long ? { range: `${d.range.normal}/${d.range.long} ft` } : {}),
+      ...(!ranged && (d.props ?? []).some((p) => /two-handed|versatile/i.test(p)) ? { two_hands: true } : {}),
     });
   }
   for (const w of homebrewWeapons(g.gear, g.items, g.weapons, ruleSet)) if (!taken(w.name)) out.push(w);

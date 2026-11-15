@@ -37,7 +37,14 @@ export type Homebrew = {
   extra_crit_dice?: number | null;  // null / missing = worked out from the classes
   toggles?: HomebrewToggle[];
   bonuses?: Bonuses;
+  gwf?: GwfSetting;                 // Great Weapon Fighting; missing = on (the rules) when the sheet has the fighting style
 };
+
+/**
+ * Great Weapon Fighting: "rules" = melee weapons with Two-Handed or Versatile (held in two hands);
+ * "all" = a house rule, every melee weapon; "off" = never.
+ */
+export type GwfSetting = "rules" | "all" | "off";
 
 const ABILITY_KEYS: Ability[] = ["STR", "DEX", "CON", "INT", "WIS", "CHA"];
 
@@ -91,6 +98,32 @@ export function critRules(c: { class_levels: Classes; homebrew?: Homebrew | null
   };
 }
 
+/** Melee weapons that can be swung with two hands (Two-Handed or Versatile in the SRD), for sheets without item data. */
+const TWO_HANDS = /\b(greataxe|greatsword|great ?club|maul|glaive|halberd|pike|lance|longsword|battleaxe|warhammer|quarterstaff|spear|trident)\b/i;
+
+/** The Great Weapon Fighting setting in force: the sheet's choice, else on (the rules) when the character has the style. */
+export function gwfSetting(c: { homebrew?: Homebrew | null; features?: (string | { name: string })[] }): GwfSetting {
+  if (c.homebrew?.gwf) return c.homebrew.gwf;
+  const has = (c.features ?? []).some((f) => /great weapon fighting/i.test(typeof f === "string" ? f : f?.name ?? ""));
+  return has ? "rules" : "off";
+}
+export const hasGwfStyle = (c: { features?: (string | { name: string })[] }) =>
+  (c.features ?? []).some((f) => /great weapon fighting/i.test(typeof f === "string" ? f : f?.name ?? ""));
+
+/**
+ * How Great Weapon Fighting changes this attack's damage dice, or null: 2014 rerolls 1s and 2s once,
+ * 2024 counts them as 3s. Only melee weapon attacks; by the rules only two-handed or versatile ones.
+ */
+export function gwfFor(
+  c: { homebrew?: Homebrew | null; features?: (string | { name: string })[]; rule_set?: string | null },
+  o: { kind: string; ranged?: boolean; two_hands?: boolean; name: string },
+): "reroll" | "min3" | null {
+  const s = gwfSetting(c);
+  if (s === "off" || o.kind !== "weapon" || o.ranged) return null;
+  if (s === "rules" && !(o.two_hands ?? TWO_HANDS.test(o.name))) return null;
+  return c.rule_set === "2024" ? "min3" : "reroll";
+}
+
 /** Switched-on toggles that add damage to this attack. */
 export function activeToggles(hb: Homebrew | null | undefined, attack: { name: string; kind: string }) {
   return (hb?.toggles ?? []).filter((t) => t.on && (t.applies_to === "*" ? attack.kind === "weapon" : t.applies_to.toLowerCase() === attack.name.toLowerCase()));
@@ -115,6 +148,7 @@ export function cleanHomebrew(input: unknown): Homebrew {
   return {
     crit_range: int(o.crit_range, 15, 20), extra_crit_dice: int(o.extra_crit_dice, 0, 6), toggles,
     ...(o.crit_mode === "double" ? { crit_mode: "double" as CritMode } : {}),
+    ...(o.gwf === "rules" || o.gwf === "all" || o.gwf === "off" ? { gwf: o.gwf as GwfSetting } : {}),
     ...(o.bonuses && typeof o.bonuses === "object" ? { bonuses: o.bonuses as Bonuses } : {}), // cleaned by cleanBonuses where it's saved
   };
 }

@@ -133,6 +133,7 @@ export function readItemWeapon(item: ItemText, base: BaseWeapon | null, attuned:
       ability: finesse ? "finesse" : ranged ? "DEX" : "STR", ranged,
       ...(range ? { range } : {}), ...(bonus ? { bonus } : {}), ...(more.length ? { extra: more } : {}),
       ...(magical ? { magical: true } : {}), ...(note ? { note } : {}), item: true,
+      ...(!ranged && props.some((p) => p === "two-handed" || p === "versatile") ? { two_hands: true } : {}),
     },
   };
 }

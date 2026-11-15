@@ -9,6 +9,7 @@ type ConstTerm = { type: "const"; sign: 1 | -1; value: number };
 export type Term = DiceTerm | ConstTerm;
 
 export type ParsedRoll = { terms: Term[]; advantage: Advantage };
+export type LowDice = "reroll" | "min3";
 
 export type RollResult = {
   expression: string; // what was rolled, after advantage/crit changes (e.g. "2d20kh1+5")
@@ -18,6 +19,7 @@ export type RollResult = {
   modifier: number;   // sum of the plain numbers
   natural: number | null; // the d20 that counted, for d20 rolls
   doubled?: boolean;  // critical hit, house rule: what the dice rolled counts twice
+  lowDice?: { from: number; to: number }[]; // Great Weapon Fighting: damage dice that showed 1 or 2, and what they became
   isCrit: boolean;    // natural 20 (or lower with a wider crit range: Improved Critical 19–20)
   isFumble: boolean;  // natural 1
 };
@@ -104,6 +106,11 @@ export function roll(
      * Flat modifiers are never doubled.
      */
     critMode?: "dice" | "double";
+    /**
+     * Great Weapon Fighting on damage dice: "reroll" (2014: a 1 or 2 is rolled again once, the new roll stays)
+     * or "min3" (2024: a 1 or 2 counts as a 3). Never touches d20s or kept/dropped dice.
+     */
+    lowDice?: LowDice;
   } = {}
 ): RollResult {
   const rng = opts.rng ?? secureRng;
@@ -132,6 +139,7 @@ export function roll(
   let total = 0;
   let modifier = 0;
   let natural: number | null = null;
+  let low: { from: number; to: number }[] | undefined;
 
   for (const t of terms) {
     if (t.type === "const") {
@@ -139,7 +147,15 @@ export function roll(
       modifier += t.sign * t.value;
       continue;
     }
-    const rolled = Array.from({ length: t.count }, () => rng(t.sides));
+    let rolled = Array.from({ length: t.count }, () => rng(t.sides));
+    if (opts.lowDice && t.sides !== 20 && !t.keep && t.sign === 1) {
+      rolled = rolled.map((v) => {
+        if (v > 2) return v;
+        const to = opts.lowDice === "min3" ? 3 : rng(t.sides);
+        (low ??= []).push({ from: v, to });
+        return to;
+      });
+    }
     let kept = rolled;
     if (t.keep) {
       // Keep the highest/lowest n, but report them in the order they were rolled.
@@ -163,6 +179,7 @@ export function roll(
     isCrit: natural !== null && natural >= Math.min(20, Math.max(2, opts.critOn ?? 20)),
     isFumble: natural === 1,
     ...(doubleDice ? { doubled: true } : {}),
+    ...(low ? { lowDice: low } : {}),
   };
 }
 
@@ -190,13 +207,22 @@ export function timesDice(expr: string, n: number): string {
   return format(p.terms.map((t) => (t.type === "dice" ? { ...t, count: t.count * n } : t)));
 }
 
-/** Average and maximum of an expression (for the combo calculator). */
-export function stats(expr: string): { avg: number; max: number; diceAvg: number } {
+/** Average of one die with Great Weapon Fighting: a d6 is 3.5 → 4.17 (reroll 1–2) or 4.0 (1–2 count as 3). */
+export function dieAvg(sides: number, low?: LowDice) {
+  const plain = (sides + 1) / 2;
+  if (!low || sides < 3) return plain;
+  let high = 0;
+  for (let v = 3; v <= sides; v++) high += v;
+  return (high + 2 * (low === "min3" ? 3 : plain)) / sides;
+}
+
+/** Average and maximum of an expression (for the combo calculator). `low`: Great Weapon Fighting on the damage dice. */
+export function stats(expr: string, low?: LowDice): { avg: number; max: number; diceAvg: number } {
   let avg = 0, max = 0, diceAvg = 0;
   for (const t of parse(expr).terms) {
     if (t.type === "const") { avg += t.sign * t.value; max += t.sign * t.value; continue; }
     const n = t.keep ? t.keep.n : t.count;
-    const a = n * (t.sides + 1) / 2;
+    const a = n * (t.keep || t.sign === -1 || t.sides === 20 ? (t.sides + 1) / 2 : dieAvg(t.sides, low));
     avg += t.sign * a; diceAvg += t.sign * a; max += t.sign * n * t.sides;
   }
   return { avg, max, diceAvg };

@@ -55,7 +55,7 @@ export function offlineRoll(c: SheetCharacter, library: SpellInfo[], request: Ro
   let result: ReturnType<typeof roll> | null = null;
   try {
     const adv: Advantage = plan.d20 && (advantage === "advantage" || advantage === "disadvantage") ? advantage : "normal";
-    result = plan.expression ? roll(plan.expression, { advantage: adv, critical: crit, critOn: plan.critOn, critExtra: plan.critExtra, critMode: plan.critMode, rng }) : null;
+    result = plan.expression ? roll(plan.expression, { advantage: adv, critical: crit, critOn: plan.critOn, critExtra: plan.critExtra, critMode: plan.critMode, lowDice: plan.lowDice, rng }) : null;
   } catch (e) { return { error: `Can't roll "${plan.expression}": ${(e as Error).message}` }; }
   const opt = request.kind === "use" || request.kind === "damage" ? allOptions(c, library).find((x) => x.key === request.key) : undefined;
   const row = opt?.kind === "table" && result ? tableRow(opt, result.total) : null;

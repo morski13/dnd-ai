@@ -11,6 +11,7 @@ import { cleanSheetStyle } from "@/lib/themes";
 import { TABLE_SESSION_HOURS, type TableSession } from "@/lib/roll-service";
 import { visibleParty, type PartyMember } from "./targets";
 import { loadEquipped } from "./items/equipped";
+import { withWildSurge } from "./presets/wild-surge";
 import { gearAttacks } from "./items/item-weapon-rows";
 
 export type Resource = { name: string; max: number; used?: number; recharge?: string };
@@ -114,6 +115,9 @@ export async function loadCharacter(id: string) {
       drawback: "Attacks against you have advantage until your next turn", note: "Advantage on STR melee attacks this turn",
     });
   }
+
+  // Wild Surge (Wild Magic / Wild Soul barbarians): rolled by itself when Rage is used, nothing to set up.
+  character.attacks = withWildSurge(character.attacks, character.class_levels, character.features, character.resources.some((r) => r.name === "Rage"));
 
   const canEdit = character.owner_user_id === userId || member?.role === "dm" || member?.role === "co_dm";
   return { supabase, userId, character, canEdit, library: (spells ?? []) as SpellInfo[] };

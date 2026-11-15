@@ -48,7 +48,7 @@ import { RestPanel } from "./parts/rest-panel";
 import { DeleteCharacter } from "./parts/delete-character";
 import { HomebrewPanel } from "./parts/homebrew-panel";
 import { EditNumbers, handSet } from "./parts/edit-numbers";
-import { critRules, type Homebrew } from "@/lib/homebrew";
+import { critRules, gwfSetting, hasGwfStyle, type GwfSetting, type Homebrew } from "@/lib/homebrew";
 import { RollTray } from "./parts/roll-tray";
 import { SpellsTab } from "./parts/spells-tab";
 import { ACTION_LABEL, Empty, Pips, RollButton, RowButton, StatBox } from "./parts/ui";
@@ -668,6 +668,14 @@ export function CharacterSheet({ character, canEdit, library: initialLibrary, fe
                 setHomebrew(next);
                 run(() => saveHomebrew(character.id, next), (r) => setHomebrew(r.homebrew));
               }} />
+            {(hasGwfStyle(character) || !!homebrew.gwf) && (
+              <GwfRule value={gwfSetting({ homebrew, features: character.features })} r2024={r2024} disabled={!canEdit || pending}
+                onChange={(gwf) => {
+                  const next = { ...homebrew, gwf };
+                  setHomebrew(next);
+                  run(() => saveHomebrew(character.id, next), (r) => setHomebrew(r.homebrew));
+                }} />
+            )}
             {(homebrew.toggles?.length ?? 0) > 0 && (
               <div className="flex flex-col gap-2">
                 {(homebrew.toggles ?? []).map((t) => (
@@ -869,6 +877,34 @@ function concText(c: { spell: string; dc: number; total: number | null; kept: bo
 }
 
 /** Critical hits: the rules (roll the damage dice twice) or the table's house rule (roll once, double what the dice rolled). */
+/** Great Weapon Fighting: which weapons get it (the rules: two-handed or versatile; a house rule: every melee weapon). */
+function GwfRule({ value, r2024, disabled, onChange }: { value: GwfSetting; r2024: boolean; disabled: boolean; onChange: (v: GwfSetting) => void }) {
+  const opts: { id: GwfSetting; title: string; sub: string }[] = [
+    { id: "rules", title: "The rules", sub: "Two-handed or versatile weapons" },
+    { id: "all", title: "House rule", sub: "Every melee weapon" },
+    { id: "off", title: "Off", sub: "Never" },
+  ];
+  return (
+    <section aria-label="Great Weapon Fighting" className="rounded-2xl border border-line bg-surface p-3">
+      <p className="text-xs font-bold uppercase tracking-[0.12em] text-muted">
+        Great Weapon Fighting · {r2024 ? "1s and 2s count as 3" : "reroll 1s and 2s"}
+      </p>
+      <div className="mt-2 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Which weapons get Great Weapon Fighting">
+        {opts.map((o) => (
+          <button key={o.id} type="button" role="radio" aria-checked={value === o.id} disabled={disabled} onClick={() => value !== o.id && onChange(o.id)}
+            className={`rounded-xl border px-3 py-2 text-left ${value === o.id ? "border-accent bg-accent-surface" : "border-line"}`}>
+            <span className={`block text-sm font-bold ${value === o.id ? "text-accent" : ""}`}>{o.title}</span>
+            <span className="block text-xs leading-snug text-muted">{o.sub}</span>
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        {r2024 ? "On melee weapon damage, any 1 or 2 on a damage die counts as a 3." : "On melee weapon damage, a 1 or 2 on a damage die is rerolled once; the new roll stays."} Best moves counts it.
+      </p>
+    </section>
+  );
+}
+
 function CritRule({ mode, range, extra, disabled, onChange }: {
   mode: "dice" | "double"; range: number; extra: number; disabled: boolean; onChange: (m: "dice" | "double") => void;
 }) {
