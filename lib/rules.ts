@@ -241,6 +241,29 @@ export function damageText(c: SheetCharacter, o: Attack, slotLevel?: number) {
   return [`${main} ${o.damage_type ?? ""}`.trim(), ...o.extra.map((x) => `${x.dice} ${x.type ?? ""}`.trim())].join(" + ");
 }
 
+/** A melee weapon swung with Strength: STR weapons, and finesse weapons when STR is the better modifier (Rage, Reckless Attack). */
+export const isStrWeapon = (c: SheetCharacter, o: Attack) =>
+  o.kind === "weapon" && !o.ranged && (o.ability === "STR" || (o.ability === "finesse" && mods(c).STR >= mods(c).DEX));
+
+/** Does this boost help this attack? (Rage: Strength weapons; Sneak Attack: finesse or ranged; …) */
+export function boostAppliesTo(c: SheetCharacter, b: Attack, main: Attack) {
+  switch (b.applies) {
+    case "str_weapon": return isStrWeapon(c, main);
+    case "finesse_ranged": return main.kind === "weapon" && (main.ability === "finesse" || !!main.ranged || main.ability === "DEX");
+    case "weapon": return main.kind === "weapon";
+    case "attack": return main.kind === "weapon" || main.kind === "spell_attack";
+    default: return false;
+  }
+}
+
+/** Flat damage from boosts that are on (Rage +3), for this attack: [name, amount] each. */
+export function boostDamage(c: SheetCharacter, o: Attack, on: string[] | undefined): [string, number][] {
+  if (!Array.isArray(on) || !on.length) return [];
+  const names = new Set(on.map((n) => n.toLowerCase()));
+  return c.attacks.filter((b) => b.kind === "boost" && b.damage_bonus && names.has(b.name.toLowerCase()) && boostAppliesTo(c, b, o))
+    .map((b) => [b.name, b.damage_bonus!]);
+}
+
 /** Great Weapon Fighting on this option's damage dice (the sheet's features come along at runtime). */
 export const lowDiceFor = (c: SheetCharacter, o: Attack) => gwfFor(c as SheetCharacter & { features?: (string | { name: string })[] }, o);
 
@@ -277,7 +300,7 @@ export type RollRequest =
   | { kind: "skill"; skill: string }
   | { kind: "initiative" }
   | { kind: "use"; key: string; slot?: number; ac?: number }                  // tap the option's main button (ac: the target's AC typed on the sheet)
-  | { kind: "damage"; key: string; slot?: number; parentRollId?: string };   // follow-up damage
+  | { kind: "damage"; key: string; slot?: number; parentRollId?: string; boosts?: string[] };   // follow-up damage (boosts: the ones on now, Rage)
 
 export type RollPlan = {
   rollType: "check" | "save" | "initiative" | "attack" | "damage" | "heal" | "save_dc" | "other";
@@ -331,8 +354,10 @@ export function planRoll(c: SheetCharacter, req: RollRequest, library: SpellInfo
         const die = o.damage.match(/d(\d+)/)?.[1];
         const critExtra = brutal > 0 && o.kind === "weapon" && !o.ranged && die ? `${brutal}d${die}` : undefined;
         const types = damageTypesOf(c, o);
+        const onNow = req.kind === "damage" ? boostDamage(c, o, req.boosts) : [];
+        const withBoosts = onNow.length ? combine(damageExpression(c, o, slot), String(onNow.reduce((a, [, n]) => a + n, 0))) : damageExpression(c, o, slot);
         return {
-          rollType: isHeal ? "heal" : "damage", source: o.name, expression: damageExpression(c, o, slot),
+          rollType: isHeal ? "heal" : "damage", source: onNow.length ? `${o.name} (${onNow.map(([n]) => n).join(", ")})` : o.name, expression: withBoosts,
           d20: false, damageType: types.join(" + ") || undefined, critExtra, critMode: cr.mode,
           ...(req.kind === "damage" && lowDiceFor(c, o) ? { lowDice: lowDiceFor(c, o)! } : {}),
           ...spend, ...(req.kind === "damage" ? { resource: undefined } : {}),

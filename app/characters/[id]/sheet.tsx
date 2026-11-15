@@ -371,14 +371,16 @@ export function CharacterSheet({ character, canEdit, library: initialLibrary, fe
   }
 
   /** The damage that comes after an attack that hit, or a save the target didn't make (crits and half on a save included). */
-  async function rollDamageAfter(r: SavedRoll | null) {
+  async function rollDamageAfter(r: SavedRoll | null, boosts: string[] = boostsOn()) {
     if (!r?.followUp) return null;
     if (r.rollType === "attack" && r.success === false) return null; // a miss
     const o = options.find((x) => x.key === r.followUp!.key);
     if (!o) return null;
     if (r.rollType === "save_dc" && r.success === true && !o.half_on_save) return null; // they made the save
-    return rollNow(r.practice ? { kind: "damage", key: o.key, slot: r.followUp.slot } : { kind: "damage", key: o.key, slot: r.followUp.slot, parentRollId: r.id }, "normal");
+    return rollNow(r.practice ? { kind: "damage", key: o.key, slot: r.followUp.slot, boosts } : { kind: "damage", key: o.key, slot: r.followUp.slot, parentRollId: r.id, boosts }, "normal");
   }
+  /** Boosts on right now (Rage, in a fight): their flat damage goes on the damage roll. */
+  const boostsOn = () => (inFight ? turnLeft(fight.turn).active : []);
 
   /**
    * Best moves → "Do it", start to finish: each boost (Rage), and everything it sets off first (a Wild Surge
@@ -404,7 +406,7 @@ export function CharacterSheet({ character, canEdit, library: initialLibrary, fe
       const adv: Advantage = combo.parts.advantage ? "advantage" : advantage;
       if (combo.parts.advantage) setAdvantage("advantage");
       const hit = await rollNow({ kind: "use", key: first.key }, adv);
-      await rollDamageAfter(hit);
+      await rollDamageAfter(hit, [...new Set([...boostsOn(), ...combo.parts.boosts.map((b) => b.name)])]);
     });
   }
   const triggeredNow = useRef<SavedRoll[]>([]); // what the last roll set off (Wild Surge after Rage), for Do it
@@ -503,8 +505,8 @@ export function CharacterSheet({ character, canEdit, library: initialLibrary, fe
     return {
       label: last.isCrit ? `Roll crit damage (${expr}, ${critHow(o)})` : saved ? `Roll damage (${expr}, they take half)` : `Roll damage (${expr})`,
       onClick: () => doRoll(last.practice
-        ? { kind: "damage", key: o.key, slot: last.followUp!.slot }
-        : { kind: "damage", key: o.key, slot: last.followUp!.slot, parentRollId: last.id }),
+        ? { kind: "damage", key: o.key, slot: last.followUp!.slot, boosts: boostsOn() }
+        : { kind: "damage", key: o.key, slot: last.followUp!.slot, parentRollId: last.id, boosts: boostsOn() }),
     };
   })();
 

@@ -74,3 +74,21 @@ describe("Great Weapon Fighting", () => {
     expect(planRoll(c, { kind: "use", key: "atk:Greataxe" }).lowDice).toBeUndefined();
   });
 });
+
+describe("Rage on the damage roll", () => {
+  it("a damage roll with Rage on adds Rage's damage to Strength weapons only", () => {
+    const c: SheetCharacter = {
+      ability_scores: { STR: 28, DEX: 14 }, class_levels: [{ class: "Barbarian", level: 13 }], proficiencies: {}, spells: {},
+      attacks: [
+        { name: "Moloch's Whip", kind: "weapon", damage: "2d4", ability: "finesse", add_mod: true, extra: [{ dice: "3d10", type: "lightning" }] },
+        { name: "Longbow", kind: "weapon", damage: "1d8", ability: "DEX", ranged: true, add_mod: true },
+        { name: "Rage", kind: "boost", applies: "str_weapon", damage_bonus: 3 },
+      ],
+    };
+    const p = planRoll(c, { kind: "damage", key: "atk:Moloch's Whip", boosts: ["Rage"] });
+    expect(p.expression).toBe("3d10+2d4+12"); // STR +9, Rage +3
+    expect(p.source).toBe("Moloch's Whip (Rage)");
+    expect(planRoll(c, { kind: "damage", key: "atk:Moloch's Whip" }).expression).toBe("3d10+2d4+9");
+    expect(planRoll(c, { kind: "damage", key: "atk:Longbow", boosts: ["Rage"] }).expression).toBe("1d8+2");
+  });
+});

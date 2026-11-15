@@ -3,7 +3,7 @@
 // Uses the math from 03-rules-math-reference.md §5.
 import { stats } from "./dice";
 import {
-  actionOf, attackBonus, damageExpression, lowDiceFor, lowestFreeSlot, mods, spellSaveDC,
+  actionOf, attackBonus, damageExpression, boostAppliesTo, lowDiceFor, lowestFreeSlot, spellSaveDC,
   type Option, type SheetCharacter,
 } from "./rules";
 
@@ -37,22 +37,8 @@ export function failChance(dc: number, saveBonus: number) {
   return clamp((dc - saveBonus - 1) / 20, 0, 1);
 }
 
-const isWeapon = (o: Option) => o.kind === "weapon";
-/** A melee weapon swung with Strength: STR weapons, and finesse weapons when STR is the better modifier (Rage, Reckless Attack). */
-const isStrWeapon = (c: SheetCharacter, o: Option) =>
-  isWeapon(o) && !o.ranged && (o.ability === "STR" || (o.ability === "finesse" && mods(c).STR >= mods(c).DEX));
 const isAttackRoll = (o: Option) => o.kind === "weapon" || o.kind === "spell_attack";
-const isFinesseOrRanged = (o: Option) => isWeapon(o) && (o.ability === "finesse" || !!o.ranged || o.ability === "DEX");
-
-function boostApplies(c: SheetCharacter, b: Option, main: Option) {
-  switch (b.applies) {
-    case "str_weapon": return isStrWeapon(c, main);
-    case "finesse_ranged": return isFinesseOrRanged(main);
-    case "weapon": return isWeapon(main);
-    case "attack": return isWeapon(main) || main.kind === "spell_attack";
-    default: return false;
-  }
-}
+const boostApplies = (c: SheetCharacter, b: Option, main: Option) => boostAppliesTo(c, b, main);
 
 type Eval = { damage: number; heal: number; max: number; detail: string };
 
