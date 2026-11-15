@@ -87,3 +87,18 @@ describe("best moves for the party", () => {
     expect(m.bestDamage!.title).toBe("Fire Bolt");
   });
 });
+
+describe("finesse weapons swung with Strength", () => {
+  it("Rage and Reckless Attack count for a finesse whip when STR is the better modifier", () => {
+    const whip = { name: "Moloch's Whip", kind: "weapon" as const, damage: "2d4", damage_type: "slashing", ability: "finesse" as const, add_mod: true, extra: [{ dice: "3d10", type: "lightning" }] };
+    const rage = { name: "Rage", kind: "boost" as const, action: "bonus" as const, resource: "Rage", applies: "str_weapon" as const, damage_bonus: 3 };
+    const reckless = { name: "Reckless Attack", kind: "boost" as const, action: "free" as const, applies: "str_weapon" as const, gives_advantage: true };
+    const brute: SheetCharacter = { ability_scores: { STR: 28, DEX: 14 }, class_levels: [{ class: "Barbarian", level: 12 }], proficiencies: {}, spells: {}, attacks: [whip, rage, reckless] };
+    const m = bestMoves(brute, allOptions(brute, []), target);
+    expect(m.bestDamage!.title).toBe("Rage + Reckless Attack + Moloch's Whip");
+    expect(m.bestFree!.title).toBe("Reckless Attack + Moloch's Whip");
+    // a nimble character with the same whip uses DEX: no Rage bonus
+    const nimble = { ...brute, ability_scores: { STR: 10, DEX: 18 } };
+    expect(bestMoves(nimble, allOptions(nimble, []), target).bestDamage!.title).toBe("Moloch's Whip");
+  });
+});

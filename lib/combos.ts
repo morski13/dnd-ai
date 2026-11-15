@@ -3,7 +3,7 @@
 // Uses the math from 03-rules-math-reference.md §5.
 import { stats } from "./dice";
 import {
-  actionOf, attackBonus, damageExpression, lowestFreeSlot, spellSaveDC,
+  actionOf, attackBonus, damageExpression, lowestFreeSlot, mods, spellSaveDC,
   type Option, type SheetCharacter,
 } from "./rules";
 
@@ -38,13 +38,15 @@ export function failChance(dc: number, saveBonus: number) {
 }
 
 const isWeapon = (o: Option) => o.kind === "weapon";
-const isStrWeapon = (o: Option) => isWeapon(o) && o.ability === "STR" && !o.ranged;
+/** A melee weapon swung with Strength: STR weapons, and finesse weapons when STR is the better modifier (Rage, Reckless Attack). */
+const isStrWeapon = (c: SheetCharacter, o: Option) =>
+  isWeapon(o) && !o.ranged && (o.ability === "STR" || (o.ability === "finesse" && mods(c).STR >= mods(c).DEX));
 const isAttackRoll = (o: Option) => o.kind === "weapon" || o.kind === "spell_attack";
 const isFinesseOrRanged = (o: Option) => isWeapon(o) && (o.ability === "finesse" || !!o.ranged || o.ability === "DEX");
 
-function boostApplies(b: Option, main: Option) {
+function boostApplies(c: SheetCharacter, b: Option, main: Option) {
   switch (b.applies) {
-    case "str_weapon": return isStrWeapon(main);
+    case "str_weapon": return isStrWeapon(c, main);
     case "finesse_ranged": return isFinesseOrRanged(main);
     case "weapon": return isWeapon(main);
     case "attack": return isWeapon(main) || main.kind === "spell_attack";
@@ -80,7 +82,7 @@ function evalOption(c: SheetCharacter, o: Option, t: Target, boosts: Option[], a
   let max = s.max;
   const extras: string[] = [];
   for (const b of boosts) {
-    if (!boostApplies(b, o)) continue;
+    if (!boostApplies(c, b, o)) continue;
     if (b.damage_bonus) { perHit += b.damage_bonus; max += b.damage_bonus; extras.push(`+${b.damage_bonus} ${b.name}`); }
     if (b.damage && b.kind === "boost") {
       const bs = stats(damageExpression(c, b));
@@ -133,8 +135,8 @@ export function findCombos(c: SheetCharacter, options: Option[], t: Target, turn
         const bonusBoosts = picked.filter((b) => b.action === "bonus");
         if (bonusBoosts.length + (bonus ? 1 : 0) > (bonusLeft ? 1 : 0)) continue; // one bonus action
         // Skip boosts that would do nothing for this action.
-        if (main && picked.some((b) => (b.applies ? !boostApplies(b, main) : b.gives_advantage && !isAttackRoll(main)))) continue;
-        const advantage = !!main && set.some((b) => b.gives_advantage && (!b.applies || boostApplies(b, main)));
+        if (main && picked.some((b) => (b.applies ? !boostApplies(c, b, main) : b.gives_advantage && !isAttackRoll(main)))) continue;
+        const advantage = !!main && set.some((b) => b.gives_advantage && (!b.applies || boostApplies(c, b, main)));
         // Sneak Attack needs advantage, or an ally next to the target.
         if (picked.some((b) => b.needs_advantage_or_ally) && !advantage && !t.allyAdjacent) continue;
 
