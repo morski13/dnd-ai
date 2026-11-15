@@ -233,6 +233,8 @@ export async function rollForCharacter(
     const { error } = await supabase.from("characters").update(changes).eq("id", c.id);
     return error;
   };
+  // healing that only works on you (Second Wind): it goes to you
+  if (plan.rollType === "heal" && !target?.characterId && !target?.monsterId && /^self\b/i.test(opt?.range ?? "")) target = { characterId: c.id };
   const [saveError, { session, combat }, tgtFound, viewerIsDm, autoApply] = await Promise.all([
     saveChanges(),
     livePromise,
@@ -773,6 +775,17 @@ export async function setResourceUsed(characterId: string, index: number, used: 
     i === index ? { ...r, used: Math.min(Math.max(Math.floor(used), 0), r.max) } : r
   );
   const spent = (resources[index].used ?? 0) > (character.resources[index].used ?? 0);
+
+  // Tapping one use of something that heals only you (Second Wind): that's using it, so it rolls and heals
+  // (the roll spends the use itself).
+  const selfHeal = spent && (resources[index].used ?? 0) === (character.resources[index].used ?? 0) + 1
+    ? allOptions(character, library).find((o) => o.resource === resources[index].name && o.kind === "heal" && /^self\b/i.test(o.range ?? ""))
+    : undefined;
+  if (selfHeal && !practice) {
+    const res = await rollForCharacter(characterId, { kind: "use", key: selfHeal.key }, "normal", null, [], 0, true);
+    if ("error" in res) return res;
+    return { resources: res.resources, triggered: [res.roll, ...(res.triggered ?? [])] };
+  }
   const { error } = await supabase.from("characters").update({ resources }).eq("id", character.id);
   if (error) return { error: "Couldn't save. " + error.message };
 

@@ -116,6 +116,16 @@ export async function loadCharacter(id: string) {
     });
   }
 
+  // Second Wind (Fighters): a button that heals you 1d10 + fighter level and spends a use, unless the sheet has one.
+  const fighter = character.class_levels.find((cl) => /^fighter$/i.test(cl.class));
+  const wind = character.resources.find((r) => /^second wind/i.test(r.name));
+  if (fighter && wind && !has("Second Wind")) {
+    character.attacks.push({
+      name: "Second Wind", kind: "heal", action: "bonus", resource: wind.name, damage: `1d10+${fighter.level}`, range: "Self",
+      note: "Heals you",
+    });
+  }
+
   // Wild Surge (Wild Magic / Wild Soul barbarians): rolled by itself when Rage is used, nothing to set up.
   character.attacks = withWildSurge(character.attacks, character.class_levels, character.features, character.resources.some((r) => r.name === "Rage"));
 

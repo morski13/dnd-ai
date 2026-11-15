@@ -370,22 +370,48 @@ export function CharacterSheet({ character, canEdit, library: initialLibrary, fe
     });
   }
 
-  /** Best moves → "Do it": the boosts, then the attack or spell (with advantage when the move has it). */
+  /** The damage that comes after an attack that hit, or a save the target didn't make (crits and half on a save included). */
+  async function rollDamageAfter(r: SavedRoll | null) {
+    if (!r?.followUp) return null;
+    if (r.rollType === "attack" && r.success === false) return null; // a miss
+    const o = options.find((x) => x.key === r.followUp!.key);
+    if (!o) return null;
+    if (r.rollType === "save_dc" && r.success === true && !o.half_on_save) return null; // they made the save
+    return rollNow(r.practice ? { kind: "damage", key: o.key, slot: r.followUp.slot } : { kind: "damage", key: o.key, slot: r.followUp.slot, parentRollId: r.id }, "normal");
+  }
+
+  /**
+   * Best moves → "Do it", start to finish: each boost (Rage), and everything it sets off first (a Wild Surge
+   * row with damage or a save is rolled right away, its damage too), then the attack or spell (with advantage
+   * when the move has it), then its damage if it hit.
+   */
   function doCombo(combo: Combo) {
     if (!canEdit || pending) return;
     setError(null);
     startTransition(async () => {
-      for (const b of combo.parts.boosts) if (!(await rollNow({ kind: "use", key: b.key }, advantage))) return;
+      for (const b of combo.parts.boosts) {
+        triggeredNow.current = [];
+        if (!(await rollNow({ kind: "use", key: b.key }, advantage))) return;
+        for (const t of triggeredNow.current) {
+          if (!t.next) continue;
+          const eff = await rollNow({ kind: "use", key: t.next.key }, "normal");
+          if (!eff) return; // cancelled (no target picked)
+          await rollDamageAfter(eff);
+        }
+      }
       const first = combo.parts.main ?? combo.parts.bonus;
       if (!first) return;
       const adv: Advantage = combo.parts.advantage ? "advantage" : advantage;
       if (combo.parts.advantage) setAdvantage("advantage");
-      await rollNow({ kind: "use", key: first.key }, adv);
+      const hit = await rollNow({ kind: "use", key: first.key }, adv);
+      await rollDamageAfter(hit);
     });
   }
+  const triggeredNow = useRef<SavedRoll[]>([]); // what the last roll set off (Wild Surge after Rage), for Do it
 
   // Rolls set off by this one (Wild Surge after Rage): their dice tumble next, and the tray shows the last one.
   async function showTriggered(by: SavedRoll | null, triggered?: SavedRoll[]) {
+    triggeredNow.current = triggered ?? [];
     for (const t of triggered ?? []) {
       await dice.show(asShown(t));
       setLast({ ...t, after: by?.label ?? null });

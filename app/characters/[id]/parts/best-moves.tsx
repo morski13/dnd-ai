@@ -125,7 +125,7 @@ export function BestMoves({ c, options, turn, onDo, busy = false, ac, onAc }: {
         ))}
       </div>
       <p className="mt-2 text-[11px] leading-snug text-muted">
-        Average results vs AC {t.ac}, target save +{t.saveBonus}.{turn ? " Worked out again after every roll." : " Turn 1 shown (e.g. Rage costs its bonus action only once)."}{onDo ? " Do it rolls the boosts and the attack; the bonus action comes next." : ""}
+        Average results vs AC {t.ac}, target save +{t.saveBonus}.{turn ? " Worked out again after every roll." : " Turn 1 shown (e.g. Rage costs its bonus action only once)."}{onDo ? " Do it rolls the boosts (and anything they set off, like Wild Surge, first), then the attack and its damage; the bonus action comes next." : ""}
       </p>
     </section>
   );
