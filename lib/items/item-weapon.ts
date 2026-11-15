@@ -109,6 +109,8 @@ export function readItemWeapon(item: ItemText, base: BaseWeapon | null, attuned:
   const thrown = props.includes("thrown") || /\bthrown\b/i.test(all);
   const ranged = /ranged weapon attack/i.test(all) || (!/melee weapon attack/i.test(all) && !!base?.data?.range?.long && !thrown);
   const finesse = props.includes("finesse") || /\bfinesse\b/i.test(all);
+  // held in two hands (Great Weapon Fighting): the base weapon says so, or the item's own text ("Two-handed.")
+  const twoHands = !ranged && (props.some((p) => p === "two-handed" || p === "versatile") || /\btwo[- ]handed\b|\bversatile\b|\bin two hands\b/i.test(all));
   const reach = Number(all.match(/reach (\d+)\s*(?:ft|feet)/i)?.[1] ?? 0);
   const pair = all.match(/range (\d+)\s*\/\s*(\d+)/i);
   const range = reach > 5 ? `reach ${reach} ft`
@@ -133,7 +135,7 @@ export function readItemWeapon(item: ItemText, base: BaseWeapon | null, attuned:
       ability: finesse ? "finesse" : ranged ? "DEX" : "STR", ranged,
       ...(range ? { range } : {}), ...(bonus ? { bonus } : {}), ...(more.length ? { extra: more } : {}),
       ...(magical ? { magical: true } : {}), ...(note ? { note } : {}), item: true,
-      ...(!ranged && props.some((p) => p === "two-handed" || p === "versatile") ? { two_hands: true } : {}),
+      ...(twoHands ? { two_hands: true } : {}),
     },
   };
 }
@@ -143,6 +145,6 @@ export function itemWeaponLine(w: ItemWeapon): string {
   const a = w.attack;
   const dmg = [`${a.damage}${a.bonus ? `+${a.bonus}` : ""} + ${a.ability === "finesse" ? "STR or DEX" : a.ability}${a.damage_type ? ` ${a.damage_type}` : ""}`,
     ...(a.extra ?? []).map((x) => `${x.dice}${x.type ? ` ${x.type}` : ""}`)].join(" + ");
-  return [w.base ? `works like a ${w.base}` : null, a.ability === "finesse" ? "finesse" : null, a.range, a.bonus ? `+${a.bonus} to hit` : null, dmg]
+  return [w.base ? `works like a ${w.base}` : null, a.ability === "finesse" ? "finesse" : null, a.two_hands ? "two-handed" : null, a.range, a.bonus ? `+${a.bonus} to hit` : null, dmg]
     .filter(Boolean).join(" · ");
 }

@@ -123,4 +123,11 @@ describe("reading a homebrew weapon", () => {
     // unequipped (not in the list): no attack
     expect(gearAttacks({ ...g, gear: [] }, [])).toEqual([]);
   });
+
+  it("\"Two-handed\" in the item's own text: held in two hands (Great Weapon Fighting), even on a whip", () => {
+    const big = { ...MOLOCH, description: `Two-handed. ${MOLOCH.description}` };
+    const [a] = homebrewWeapons([{ name: big.name, item_id: big.id, attuned: false }], [big], WEAPONS);
+    expect(a.two_hands).toBe(true);
+    expect(homebrewWeapons([{ name: MOLOCH.name, item_id: MOLOCH.id, attuned: false }], [MOLOCH], WEAPONS)[0].two_hands).toBeUndefined();
+  });
 });
