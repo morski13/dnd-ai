@@ -196,9 +196,21 @@ export function CharacterSheet({ character, canEdit, library: initialLibrary, fe
     const r = last;
     if (!r) return;
     setLast({ ...r, success: hit });
-    if (r.practice || r.offline) return;
-    markAttack(character.id, r.id, hit).then((res) => { if ("error" in res) setError(res.error); }).catch(() => {});
+    const saved = r.practice || r.offline ? Promise.resolve()
+      : markAttack(character.id, r.id, hit).then((res) => { if ("error" in res) setError(res.error); }).catch(() => {});
+    // a Do it waiting on this answer: go on (damage on a hit / a failed save, then the rest of the move)
+    const k = afterMark.current;
+    if (k && k.id === r.id) {
+      afterMark.current = null;
+      startTransition(async () => { await saved; await k.go(hit); });
+    }
   }
+  /** A Do it that stopped to ask "did it hit?" / "did they save?": what to do with the answer. */
+  const afterMark = useRef<{ id: string; go: (answer: boolean) => Promise<void> } | null>(null);
+  /** The enemy's AC or save is the DM's secret: the player has to say how it went. */
+  const needsMark = (r: SavedRoll) =>
+    (r.rollType === "attack" && r.success == null && !r.isCrit && !r.isFumble) ||
+    (r.rollType === "save_dc" && r.success == null && !r.autoSaves && !r.practice);
 
   /** One roll from start to finish (dice, tray, spent uses). Resolves with the saved roll, or null. */
   async function rollNow(asked: RollRequest, adv: Advantage, as?: "reaction"): Promise<SavedRoll | null> {
@@ -390,24 +402,40 @@ export function CharacterSheet({ character, canEdit, library: initialLibrary, fe
   function doCombo(combo: Combo) {
     if (!canEdit || pending) return;
     setError(null);
-    startTransition(async () => {
-      for (const b of combo.parts.boosts) {
-        triggeredNow.current = [];
-        if (!(await rollNow({ kind: "use", key: b.key }, advantage))) return;
-        for (const t of triggeredNow.current) {
-          if (!t.next) continue;
-          const eff = await rollNow({ kind: "use", key: t.next.key }, "normal");
-          if (!eff) return; // cancelled (no target picked)
-          await rollDamageAfter(eff);
+    afterMark.current = null;
+    startTransition(async () => { await comboFrom(combo, 0); });
+  }
+  /**
+   * The rest of a Do it, from boost number `from`. When the app can't know if something hit (no AC) or if
+   * the target saved, it stops and the roll tray asks; the answer carries on from there (markHit).
+   */
+  async function comboFrom(combo: Combo, from: number): Promise<void> {
+    const boosts = combo.parts.boosts;
+    for (let i = from; i < boosts.length; i++) {
+      triggeredNow.current = [];
+      if (!(await rollNow({ kind: "use", key: boosts[i].key }, advantage))) return;
+      for (const t of triggeredNow.current) {
+        if (!t.next) continue;
+        const eff = await rollNow({ kind: "use", key: t.next.key }, "normal");
+        if (!eff) return; // cancelled (no target picked)
+        if (needsMark(eff)) {
+          afterMark.current = { id: eff.id, go: async (saved) => { await rollDamageAfter({ ...eff, success: saved }); await comboFrom(combo, i + 1); } };
+          return;
         }
+        await rollDamageAfter(eff);
       }
-      const first = combo.parts.main ?? combo.parts.bonus;
-      if (!first) return;
-      const adv: Advantage = combo.parts.advantage ? "advantage" : advantage;
-      if (combo.parts.advantage) setAdvantage("advantage");
-      const hit = await rollNow({ kind: "use", key: first.key }, adv);
-      await rollDamageAfter(hit, [...new Set([...boostsOn(), ...combo.parts.boosts.map((b) => b.name)])]);
-    });
+    }
+    const first = combo.parts.main ?? combo.parts.bonus;
+    if (!first) return;
+    const adv: Advantage = combo.parts.advantage ? "advantage" : advantage;
+    if (combo.parts.advantage) setAdvantage("advantage");
+    const on = [...new Set([...boostsOn(), ...boosts.map((b) => b.name)])];
+    const hit = await rollNow({ kind: "use", key: first.key }, adv);
+    if (hit && needsMark(hit)) {
+      afterMark.current = { id: hit.id, go: async (answer) => { await rollDamageAfter({ ...hit, success: answer }, on); } };
+      return;
+    }
+    await rollDamageAfter(hit, on);
   }
   const triggeredNow = useRef<SavedRoll[]>([]); // what the last roll set off (Wild Surge after Rage), for Do it
 
