@@ -3,7 +3,7 @@
 // Drag to move, pinch or use +/− to zoom, tap a box to see what the notes say about it.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { ask, type Answer } from "@/lib/reader/ask";
 import { bounds, layout } from "@/lib/reader/layout";
 import type { AiState } from "@/lib/reader/ai";
@@ -14,25 +14,28 @@ import { askAi } from "../ai-actions";
 import { AiReadButton } from "./ai-panel";
 
 export const TYPES: { type: NodeType; label: string; color: string; fill: string }[] = [
-  { type: "npc", label: "NPC", color: "#8A5A24", fill: "#2a1f15" },
-  { type: "place", label: "Place", color: "#3C6070", fill: "#17232a" },
-  { type: "faction", label: "Faction", color: "#6A4070", fill: "#241829" },
-  { type: "party", label: "Party", color: "#4F6A3A", fill: "#1a2416" },
-  { type: "lore", label: "Item & lore", color: "#7A6E3A", fill: "#23200f" },
-  { type: "quest", label: "Quest", color: "#8A3F3A", fill: "#2a1716" },
-  { type: "plan", label: "Session plan", color: "#B07A2E", fill: "#2c2210" },
-  { type: "event", label: "Must happen", color: "#C0603A", fill: "#2e1912" },
-  { type: "note", label: "Other pages", color: "#7A7468", fill: "#1f1d19" },
+  // one clearly different colour per kind, and every box says its kind above its name
+  { type: "npc", label: "NPC", color: "#E8964A", fill: "#2b1e12" },
+  { type: "place", label: "Place", color: "#4FA8D0", fill: "#11232c" },
+  { type: "faction", label: "Faction", color: "#B385E0", fill: "#231a2d" },
+  { type: "party", label: "Party", color: "#7FC25B", fill: "#17251a" },
+  { type: "lore", label: "Item & lore", color: "#D9C25C", fill: "#27230f" },
+  { type: "quest", label: "Quest", color: "#E8665A", fill: "#2d1614" },
+  { type: "plan", label: "Session plan", color: "#C8A777", fill: "#29221a" },
+  { type: "event", label: "Must happen", color: "#F2875A", fill: "#2e1a12" },
+  { type: "note", label: "Other pages", color: "#A39C8C", fill: "#211f1b" },
 ];
 const FOLDER_FOR: Partial<Record<NodeType, { kind: string; label: string }>> = {
   npc: { kind: "npcs", label: "NPC" }, place: { kind: "places", label: "place" }, faction: { kind: "factions", label: "faction" }, lore: { kind: "lore", label: "item / lore" },
 };
 const T = Object.fromEntries(TYPES.map((t) => [t.type, t])) as Record<NodeType, (typeof TYPES)[number]>;
-const H = 32;
-const widthOf = (label: string) => Math.min(220, Math.round(label.length * 7.4 + 28));
+const H = 44;
+/** The small line above a box's name: what kind of thing it is (for other pages, their folder). */
+const kindOf = (n: MapNode) => (n.type === "note" ? n.folder ?? "Page" : T[n.type].label).toUpperCase() + (n.noPage ? " · NO PAGE" : "");
+const widthOf = (n: MapNode) => Math.min(230, Math.max(Math.round(Math.min(n.label.length, 28) * 7.4 + 36), Math.round(kindOf(n).length * 6.6 + 36)));
 
 export function MindMap({ analysis, showSecrets, q, ai }: { analysis: Analysis; showSecrets: boolean; q: string; ai?: AiState }) {
-  const [on, setOn] = useState<Set<NodeType>>(new Set(["npc", "place", "faction", "party", "lore", "plan", "event", "note"]));
+  const [on, setOn] = useState<Set<NodeType>>(new Set(["npc", "place", "faction", "party", "lore", "quest", "event"])) // plans and other pages link to everything: one tap away;
   const [secrets, setSecrets] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
   const [question, setQuestion] = useState("");
@@ -46,7 +49,7 @@ export function MindMap({ analysis, showSecrets, q, ai }: { analysis: Analysis; 
   const ids = useMemo(() => new Set(nodes.map((n) => n.id)), [nodes]);
   const edges = useMemo(() => analysis.edges.filter((e) => ids.has(e.a) && ids.has(e.b) && (withSecrets || !e.secret)), [analysis, ids, withSecrets]);
   const placed = useMemo(() => layout(
-    nodes.map((n) => ({ id: n.id, w: widthOf(n.label), h: H, group: TYPES.findIndex((t) => t.type === n.type) })),
+    nodes.map((n) => ({ id: n.id, w: widthOf(n), h: H, group: TYPES.findIndex((t) => t.type === n.type) })),
     edges.map((e) => ({ a: e.a, b: e.b, weight: e.weight })),
   ), [nodes, edges]);
   const at = useMemo(() => new Map(placed.map((p) => [p.id, p])), [placed]);
@@ -202,6 +205,23 @@ function Canvas({ fit, focus, children }: { fit: { x: number; y: number; w: numb
       if (!inside) setView({ ...view, x: focus.x - view.w / 2, y: focus.y - view.h / 2 });
     }
   }
+  // once the real size is known: show as much of the map as fits with the text still readable
+  // (a laptop sees the whole map at once, a phone starts zoomed in on the middle)
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([entry]) => {
+      ro.disconnect();
+      const px = entry.contentRect.width;
+      if (!px) return;
+      const w = Math.min(fit.w, Math.max(520, px / 0.75)); // never smaller than 75 % of the real text size
+      if (w >= fit.w) { setView(fit); return; }
+      const h = Math.max(fit.h * (w / fit.w), w * (entry.contentRect.height / px));
+      setView({ x: fit.x + (fit.w - w) / 2, y: fit.y + (fit.h - h) / 2, w, h });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit]);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const last = useRef<{ dist: number; cx: number; cy: number } | null>(null);
   const moved = useRef(0);
@@ -256,8 +276,8 @@ function Canvas({ fit, focus, children }: { fit: { x: number; y: number; w: numb
 function EdgeLine({ e, at, hot, dim }: { e: MapEdge; at: Map<string, { x: number; y: number }>; hot: boolean; dim: boolean }) {
   const a = at.get(e.a)!, b = at.get(e.b)!;
   return (
-    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={hot ? "#e0913a" : e.ai ? "#8a74b8" : "#6b5d4a"} strokeWidth={hot ? 2 : 1 + Math.min(1.2, e.weight * 0.2)}
-      strokeOpacity={dim ? 0.18 : hot ? 0.95 : 0.6} strokeDasharray={e.secret ? "5 5" : undefined} />
+    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={hot ? "#e0913a" : e.ai ? "#8a74b8" : "#8a7a62"} strokeWidth={hot ? 2 : 1 + Math.min(1.2, e.weight * 0.2)}
+      strokeOpacity={dim ? 0.12 : hot ? 0.95 : 0.35} strokeDasharray={e.secret ? "5 5" : undefined} />
   );
 }
 
@@ -279,10 +299,12 @@ function NodeBox({ n, x, y, w, selected, dim, onPick }: { n: MapNode; x: number;
     <g role="button" tabIndex={0} aria-label={`${n.label}, ${t.label}${n.noPage ? ", no page yet" : ""}${n.secret ? ", not shared yet" : ""}`} aria-pressed={selected}
       onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(); } }}
       style={{ cursor: "pointer", opacity: dim ? 0.35 : 1, transition: "opacity 200ms" }} className="outline-none">
-      <rect x={x - w / 2} y={y - H / 2} width={w} height={H} rx={n.type === "npc" || n.type === "party" ? 16 : 9}
-        fill={selected ? "#e0913a" : n.noPage ? "#15130f" : t.fill} stroke={selected ? "#e0913a" : t.color} strokeWidth={1.5}
+      <rect x={x - w / 2} y={y - H / 2} width={w} height={H} rx={10}
+        fill={selected ? "#e0913a" : n.noPage ? "#15130f" : t.fill} stroke={selected ? "#f3d2a6" : t.color} strokeOpacity={0.85} strokeWidth={selected ? 2.5 : 1.5}
         strokeDasharray={n.noPage ? "2 3" : n.secret ? "4 3" : undefined} />
-      <text x={x} y={y + 4.5} textAnchor="middle" fontSize={13} fontWeight={600} fill={selected ? "#1a140c" : "#efe7da"}>
+      <rect x={x - w / 2 + 1} y={y - H / 2 + 1} width={5} height={H - 2} rx={2} fill={selected ? "#1a140c" : t.color} />
+      <text x={x + 3} y={y - 5} textAnchor="middle" fontSize={9.5} fontWeight={700} letterSpacing={0.8} fill={selected ? "#3a2510" : t.color}>{kindOf(n)}</text>
+      <text x={x + 3} y={y + 12} textAnchor="middle" fontSize={13} fontWeight={600} fill={selected ? "#1a140c" : "#efe7da"}>
         {n.label.length > 28 ? n.label.slice(0, 27) + "…" : n.label}
       </text>
     </g>

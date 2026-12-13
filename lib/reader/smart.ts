@@ -150,15 +150,42 @@ function guessType(label: string): NodeType {
   return ws.length <= 3 ? "npc" : "lore";
 }
 
+// D&D rules words that look like names ("Animal Handling", "Sleight of Hand", "Saving Throw")
+const RULES_TERM = /^(?:acrobatics|animal handling|arcana|athletics|deception|history|insight|intimidation|investigation|medicine|nature|perception|performance|persuasion|religion|sleight of hand|stealth|survival|saving throws?|ability checks?|attack rolls?|hit points?|armor class|short rest|long rest|bonus action|reaction|advantage|disadvantage|heroic inspiration|legendary (?:resistance|actions?)|difficult terrain|lightly obscured|heavily obscured)$/i;
+
+/** The same name in another grammatical form: every word starts the same as a known name's word ("Petra Rakite" ~ "Petar Rakita"). */
+function inflectionOf(ws: string[], knownNames: string[]): boolean {
+  if (ws.length < 2) return false;
+  const stem = (a: string, b: string) => {
+    a = a.toLowerCase(); b = b.toLowerCase();
+    const need = Math.min(Math.min(a.length, b.length), Math.max(2, Math.min(a.length, b.length) - 2));
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    return i >= need && Math.abs(a.length - b.length) <= 3;
+  };
+  return knownNames.some((k) => {
+    const ks = k.split(/\s+/);
+    return ks.length === ws.length && ks.every((w, i) => stem(w, ws[i]));
+  });
+}
+
 /** Names the DM wrote that have no page yet ("Lord of the Seven Seas", "Milltown", "Jar of confidence"). */
-function discover(all: { d: ReaderDoc; lines: Line[] }[], known: (t: string) => string[]) {
+function discover(all: { d: ReaderDoc; lines: Line[] }[], known: (t: string) => string[], knownNames: string[] = []) {
   const found = new Map<string, { label: string; count: number; important: boolean }>();
-  const add = (raw: string, important: boolean, bullet = false) => {
+  // words the notes also write in lower case are ordinary words, not names: at the start of a sentence
+  // ("Kad Strah raste", "Voli Vuka") their capital letter means nothing
+  const startsSentence = (text: string, at: number) => { const before = text.slice(0, at).trimEnd(); return !before || /[.!?:;„“"(—–-]$/.test(before); };
+  const midCaps = new Set<string>(), lower = new Set<string>();
+  for (const { lines } of all) for (const l of lines) for (const w of l.text.match(/(?<![\p{L}'’])\p{Ll}[\p{L}'’-]*/gu) ?? []) lower.add(w);
+  for (const { lines } of all) for (const l of lines) for (const m of l.text.matchAll(/(?<![\p{L}'’])\p{Lu}[\p{L}'’-]*/gu)) if (!startsSentence(l.text, m.index ?? 0)) midCaps.add(m[0]);
+  const add = (raw: string, important: boolean, bullet = false, sentenceStart = false) => {
     let label = raw.trim().replace(/[.,;:!?)]+$/, "");
     const ws = label.split(/\s+/);
-    while (ws.length && COMMON.has(ws[0].toLowerCase())) ws.shift();
+    while (ws.length && (COMMON.has(ws[0].toLowerCase()) || (sentenceStart && ws.length > 1 && !midCaps.has(ws[0]) && lower.has(ws[0].toLowerCase())))) { ws.shift(); sentenceStart = false; }
     label = ws.join(" ");
     if (!label || known(label).length || known(`the ${label}`).length || known(raw).length) return;
+    if (RULES_TERM.test(label) || ws.some((w) => /^(?:DC|HP|AC|XP|CR|PB)$/.test(w)) || /^\p{Lu}$/u.test(ws[ws.length - 1])) return; // "Kuka C", "Lokacije V": labels, not names
+    if (inflectionOf(ws, knownNames)) return; // "Petra Rakite", "Gluvom Dolu": another form of a name that has a page
     const multi = ws.length >= 2 && ws.filter((w) => /^\p{Lu}/u.test(w) && !COMMON.has(w.toLowerCase())).length >= 2;
     if (!multi && !PLACE_SUFFIX.test(label) && !bullet) return;
     if (/\d/.test(label) || label.length > 48) return;
@@ -177,7 +204,7 @@ function discover(all: { d: ReaderDoc; lines: Line[] }[], known: (t: string) => 
         const name = part.trim().match(/^(\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+){0,2})/u)?.[1];
         if (name) add(name, true, true);
       }
-      for (const m of text.matchAll(NAME_RE)) add(m[1], keyDoc);
+      for (const m of text.matchAll(NAME_RE)) add(m[1], keyDoc, false, startsSentence(text, m.index ?? 0));
       for (const w of text.match(/\p{Lu}\p{Ll}+/gu) ?? []) if (PLACE_SUFFIX.test(w)) add(w, keyDoc);
       // "his brother Warrik", "a smith named Olda": a single name right after a family word or "named"
       for (const m of text.matchAll(/\b(?:brother|sister|son|daughter|father|mother|wife|husband|uncle|aunt|cousin|nephew|niece|grandfather|grandmother|twin|friend|lover|rival|apprentice|mentor|servant|named|called)\s+(\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+)?)/gu)) add(m[1], true, true);
@@ -289,7 +316,7 @@ export function analyzeSync({ docs, party }: ReaderInput, engine = "smart"): Ana
   const pageMatch = makeMatcher(aliases);
 
   // names written in the notes that have no page yet still get a place on the map
-  for (const f of discover(all, pageMatch)) {
+  for (const f of discover(all, pageMatch, aliases.map((a) => a.text))) {
     const id = `new:${f.label.toLowerCase()}`;
     ents.push({ id, label: f.label, type: guessType(f.label), doc: null, lines: [], noPage: true });
     aliases.push({ text: f.label, ci: false, id, full: true });

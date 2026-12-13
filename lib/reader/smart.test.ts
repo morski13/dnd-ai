@@ -246,3 +246,25 @@ describe("every page is on the map, and backstories join the party", () => {
     expect(n("Weather table")!.summary).toMatch(/^Random tables\./);
   });
 });
+
+describe("names with no page, in notes that aren't in English", () => {
+  const p = (...texts: string[]): DocNode => ({ type: "doc", content: texts.map((t) => ({ type: "paragraph", content: [{ type: "text", text: t }] })) });
+  const page = (id: string, title: string, folder: string, ...texts: string[]): ReaderDoc =>
+    ({ id, title, folder, status: null, shared: false, doc: p(title, ...texts) });
+  const a = analyzeSync({ party: [], docs: [
+    page("1", "Petar Rakita", "npcs", "Udovac. Mora ide kod Petra Rakite. Mile Jović, čobanin, umro je u kolibi."),
+    page("2", "Strah sela", "lore", "Kad Strah raste, selo ćuti. kad padne mrak, svi spavaju. Voli Vuka, a voli i so.", "Mile Jović je drugi mrtvac."),
+    page("3", "Prelazak", "plans", "Animal Handling ili Sleight of Hand, DC 12. Spasavanje Konstitucije DC 14. Videti kuka B i Kuka C."),
+  ] });
+  const noPage = a.nodes.filter((n) => n.noPage).map((n) => n.label);
+
+  it("keeps a real name even when it starts a sentence", () => expect(noPage).toContain("Mile Jović"));
+  it("drops ordinary words that only have a capital because they start a sentence", () => {
+    expect(noPage).not.toContain("Kad Strah");
+    expect(noPage).not.toContain("Voli Vuka");
+  });
+  it("drops rules words and labels", () => {
+    for (const x of ["Animal Handling", "Sleight of Hand", "Spasavanje Konstitucije DC", "Kuka C"]) expect(noPage).not.toContain(x);
+  });
+  it("knows another form of a name that has a page", () => expect(noPage).not.toContain("Petra Rakite"));
+});
