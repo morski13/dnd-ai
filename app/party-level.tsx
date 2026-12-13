@@ -37,7 +37,7 @@ export function PartyLevelCard({ campaignId, level, target = null, party = [] }:
             </select>
           </label>
           <button type="button" onClick={go} disabled={pending || to === level}
-            className="h-11 min-w-0 flex-1 whitespace-nowrap rounded-xl bg-accent px-4 font-bold text-accent-text disabled:opacity-40 sm:flex-none">{pending ? "Saving…" : "Level up the party"}</button>
+            className="h-11 min-w-0 flex-1 whitespace-nowrap rounded-xl bg-accent px-4 font-bold text-accent-text disabled:opacity-40 sm:flex-none">{pending ? "Saving…" : "Level up"}</button>
         </div>
       </div>
       {msg && <p className="mt-2 text-sm text-soft" role="status">{msg}</p>}

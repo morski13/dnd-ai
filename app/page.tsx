@@ -5,7 +5,7 @@ import { getHomeData } from "@/lib/home-data";
 import type { lastSessionStrip } from "@/lib/stats-data";
 import { logOut } from "./auth-actions";
 import { BottomNav } from "./components/bottom-nav";
-import { CubeIcon, DieIcon, MapIcon, PersonIcon, ScrollIcon, SparkIcon, StatsIcon, SwordsIcon } from "./components/icons";
+import { MapIcon, PersonIcon, ScrollIcon, SparkIcon, SwordsIcon } from "./components/icons";
 import { JoinForm } from "./join-form";
 import { Logo } from "./components/logo";
 import { StartSessionButton } from "./session/start-button";
@@ -51,29 +51,15 @@ async function Home() {
     .join(" · ");
   const live = data.activeSessionNumber !== null;
 
-  const tiles: { Icon: typeof PersonIcon; title: string; sub: string; href?: string }[] = [
-    {
-      href: "/characters",
-      Icon: PersonIcon,
-      title: "Your characters",
-      sub: data.isDm
-        ? `${data.partySize} in the party`
-        : `${data.myCharacters} character${data.myCharacters === 1 ? "" : "s"}`,
-    },
-    { href: "/stats", Icon: StatsIcon, title: "Your statistics", sub: data.myRolls ? `${data.myRolls} rolls logged` : "No rolls yet" },
-    { href: "/campaign", Icon: MapIcon, title: campaign.name, sub: data.isDm ? "Notes, NPCs, maps, shops" : "Maps, NPCs, handouts" },
-    { href: "/roll", Icon: CubeIcon, title: "Dice", sub: "Roll any dice · design your own" },
-    data.isDm
-      ? { Icon: SwordsIcon, title: "Fight planner", sub: "DM · plan & balance fights", href: "/fights" }
-      : { Icon: SwordsIcon, title: "Practice fight", sub: "How would you do? Uses your real dice", href: "/practice" },
-    ...(data.isDm ? [{ Icon: ScrollIcon, title: "DM screen", sub: "Trackers, read-aloud text, the party", href: "/campaign/screen" }] : []),
-    ...(data.isDm ? [{ Icon: MapIcon, title: "Battle maps", sub: "DM · upload maps, fit the squares", href: "/maps" }] : []),
-    { Icon: SparkIcon, title: "The Tavern", sub: "Ask the AI: rules, combos, lore", href: "/tavern" },
-    { Icon: SparkIcon, title: "Homebrew", sub: data.isDm ? "Monsters, spells, feats, subclasses" : "Ask your DM for a spell, feat or subclass", href: "/homebrew" },
-  ];
-  // what each role reaches for first: players their characters, dice and the AI; the DM the fight planner and the campaign
-  const first = data.isDm ? ["DM screen", "Fight planner", campaign.name] : ["Your characters", "Dice", "The Tavern"];
-  tiles.sort((a, b) => (first.indexOf(a.title) + 1 || 99) - (first.indexOf(b.title) + 1 || 99));
+  // Home only shows what the bottom menu doesn't: Characters, Session, Dice, Stats and Campaign are one tap away there.
+  const tools: { Icon: typeof PersonIcon; title: string; sub: string; href: string }[] = data.isDm
+    ? [
+      { Icon: ScrollIcon, title: "DM screen", sub: "Trackers, read-aloud text, the party", href: "/campaign/screen" },
+      { Icon: SwordsIcon, title: "Fight planner", sub: "Plan and balance fights", href: "/fights" },
+      { Icon: MapIcon, title: "Battle maps", sub: "Upload maps, fit the squares", href: "/maps" },
+    ]
+    : [{ Icon: SwordsIcon, title: "Practice fight", sub: "How would you do? Uses your real dice", href: "/practice" }];
+  const extras = [{ title: "The Tavern", sub: "ask the AI", href: "/tavern" }, { title: "Homebrew", sub: data.isDm ? "monsters, spells" : "ask your DM", href: "/homebrew" }];
 
   return (
     <>
@@ -127,6 +113,28 @@ async function Home() {
       )}
       </div>
 
+      {/* the few tools the bottom menu doesn't have */}
+      <section className="mt-5" aria-label="Tools">
+        <ul className="flex flex-col gap-2 md:grid md:grid-cols-3 md:gap-3">
+          {tools.map(({ Icon, title, sub, href }, i) => (
+            <li key={title} className="animate-rise" style={{ "--i": i } as React.CSSProperties}>
+              <Link href={href} className="flex min-h-16 items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 transition-colors active:border-accent md:hover:border-accent-line">
+                <Icon className="h-6 w-6 shrink-0 text-accent" />
+                <span className="min-w-0 flex-1"><span className="block font-bold leading-snug">{title}</span><span className="block truncate text-sm text-muted">{sub}</span></span>
+                <span aria-hidden className="text-muted">›</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 px-1 text-sm">
+          {extras.map((x) => (
+            <Link key={x.title} href={x.href} className="inline-flex min-h-10 items-center gap-1.5 text-soft">
+              <SparkIcon className="h-4 w-4 text-accent" /><b className="font-semibold text-text">{x.title}</b><span className="text-muted">· {x.sub}</span>
+            </Link>
+          ))}
+        </p>
+      </section>
+
       <InstallApp />
       <LastSession strip={data.strip} />
 
@@ -147,26 +155,6 @@ async function Home() {
         </section>
       )}
       {data.isDm && <PartyLevelCard campaignId={campaign.id} level={campaign.partyLevel ?? null} target={campaign.levelUpTo} party={data.party} />}
-
-      {/* Menu grid */}
-      <section className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
-        {tiles.map(({ Icon, title, sub, href }, i) => {
-          const inner = (
-            <>
-              <Icon className="h-7 w-7 text-accent" />
-              <p className="mt-4 font-bold leading-snug">{title}</p>
-              <p className="mt-1.5 text-sm text-muted">{sub}</p>
-            </>
-          );
-          const cls = "animate-rise block min-h-36 rounded-2xl border border-line bg-surface p-4";
-          const style = { "--i": i } as React.CSSProperties;
-          return href ? (
-            <Link key={title} href={href} className={`${cls} transition-colors active:border-accent md:hover:border-accent-line md:hover:bg-surface-2`} style={style}>{inner}</Link>
-          ) : (
-            <div key={title} className={cls} style={style}>{inner}</div>
-          );
-        })}
-      </section>
 
       {data.lastSession && (
         <p className="mt-6 text-center text-xs text-muted">
@@ -213,9 +201,9 @@ function HomeSkeleton() {
       <div className="h-3 w-28 rounded bg-surface" />
       <div className="mt-3 h-8 w-56 rounded bg-surface" />
       <div className="mt-7 h-52 rounded-[18px] bg-surface" />
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="h-36 rounded-2xl bg-surface" />
+      <div className="mt-5 flex flex-col gap-2">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="h-16 rounded-2xl bg-surface" />
         ))}
       </div>
     </div>
