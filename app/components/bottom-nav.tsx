@@ -5,7 +5,7 @@
 // On tablets and laptops the side menu can be hidden to a slim strip on the left (nav-toggle.tsx).
 import Link from "next/link";
 import { APP_SHORT_NAME } from "@/lib/brand";
-import { CubeIcon, DieIcon, HomeIcon, MapIcon, PersonIcon, StatsIcon } from "./icons";
+import { CastleIcon, CubeIcon, DieIcon, HomeIcon, MapIcon, PersonIcon, StatsIcon } from "./icons";
 import { Logo } from "./logo";
 import { HideNavButton, NavRail } from "./nav-toggle";
 
@@ -16,6 +16,8 @@ const items = [
   { key: "dice", label: "Dice", Icon: CubeIcon, href: "/roll" },
   { key: "stats", label: "Stats", Icon: StatsIcon, href: "/stats" },
   { key: "campaign", label: "Campaign", Icon: MapIcon, href: "/campaign" },
+  // all your campaigns and one-shots: in the side menu on tablets and laptops; phones reach it from Home and the Campaign page
+  { key: "campaigns", label: "All campaigns", Icon: CastleIcon, href: "/campaigns", wide: true },
 ] as const;
 
 export type NavKey = (typeof items)[number]["key"];
@@ -34,10 +36,11 @@ export function BottomNav({ active }: { active: NavKey }) {
         <HideNavButton />
       </div>
       <ul className="mx-auto grid max-w-md grid-cols-6 pb-[env(safe-area-inset-bottom)] md:max-w-none md:grid-cols-1 md:gap-1 md:px-2 md:pb-4 lg:px-3">
-        {items.map(({ key, label, Icon, href }) => {
+        {items.map((item) => {
+          const { key, label, Icon, href } = item;
           const on = key === active;
           return (
-            <li key={key}>
+            <li key={key} className={"wide" in item ? "hidden md:block" : undefined}>
               <Link href={href} aria-current={on ? "page" : undefined}
                 className={`flex h-16 min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-[10px] leading-none min-[375px]:text-[11px] min-[400px]:text-xs md:h-[4.5rem] md:rounded-2xl md:text-[11px] lg:h-12 lg:flex-row lg:justify-start lg:gap-3 lg:px-4 lg:text-[15px] ${
                   on ? "font-bold text-accent md:bg-accent-surface" : "text-muted md:hover:bg-surface"

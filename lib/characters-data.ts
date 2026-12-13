@@ -13,6 +13,7 @@ export type CharacterCard = {
   species: string | null;
   classLevels: ClassLevel[];
   hpMax: number | null;
+  hpCurrent: number | null;
   ac: number | null;
   speed: number | null;
   playerName: string | null;
@@ -42,7 +43,7 @@ export async function getCharactersData() {
 
   const { data: rows } = await supabase
     .from("characters")
-    .select("id, name, species, class_levels, hp_max, ac, speed, sheet_values, player_name, owner_user_id, owner:profiles(display_name)")
+    .select("id, name, species, class_levels, hp_max, hp_current, ac, speed, sheet_values, player_name, owner_user_id, owner:profiles(display_name)")
     .eq("campaign_id", membership.campaign_id)
     .order("name");
 
@@ -52,6 +53,7 @@ export async function getCharactersData() {
     species: r.species,
     classLevels: (r.class_levels ?? []) as ClassLevel[],
     hpMax: r.hp_max,
+    hpCurrent: (r as { hp_current?: number | null }).hp_current ?? null,
     ac: r.ac,
     speed: r.speed,
     playerName: r.player_name,

@@ -3,7 +3,7 @@
 // Drag to move, pinch or use +/− to zoom, tap a box to see what the notes say about it.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { ask, type Answer } from "@/lib/reader/ask";
 import { bounds, layout } from "@/lib/reader/layout";
 import type { AiState } from "@/lib/reader/ai";
@@ -34,10 +34,24 @@ const H = 44;
 const kindOf = (n: MapNode) => (n.type === "note" ? n.folder ?? "Page" : T[n.type].label).toUpperCase() + (n.noPage ? " · NO PAGE" : "");
 const widthOf = (n: MapNode) => Math.min(230, Math.max(Math.round(Math.min(n.label.length, 28) * 7.4 + 36), Math.round(kindOf(n).length * 6.6 + 36)));
 
+// Boxes you dragged stay where you put them, on this device (localStorage, keyed by box id).
+const POS_KEY = "mindmap-positions";
+const POS_EVENT = "mindmap-positions";
+const posStore = {
+  subscribe(cb: () => void) { window.addEventListener("storage", cb); window.addEventListener(POS_EVENT, cb); return () => { window.removeEventListener("storage", cb); window.removeEventListener(POS_EVENT, cb); }; },
+  get() { try { return localStorage.getItem(POS_KEY) ?? ""; } catch { return ""; } },
+  set(all: Record<string, { x: number; y: number }>) { try { localStorage.setItem(POS_KEY, JSON.stringify(all)); } catch { /* private mode: they just won't stay */ } window.dispatchEvent(new Event(POS_EVENT)); },
+};
+const parsePos = (raw: string): Record<string, { x: number; y: number }> => { try { return raw ? JSON.parse(raw) : {}; } catch { return {}; } };
+
 export function MindMap({ analysis, showSecrets, q, ai }: { analysis: Analysis; showSecrets: boolean; q: string; ai?: AiState }) {
   const [on, setOn] = useState<Set<NodeType>>(new Set(["npc", "place", "faction", "party", "lore", "quest", "event"])) // plans and other pages link to everything: one tap away;
   const [secrets, setSecrets] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
+  const [focusOn, setFocusOn] = useState(false);          // "only this and its links"
+  const savedRaw = useSyncExternalStore(posStore.subscribe, posStore.get, () => "");
+  const saved = useMemo(() => parsePos(savedRaw), [savedRaw]);
+  const [dragging, setDragging] = useState<{ id: string; x: number; y: number } | null>(null);
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [aiAnswer, setAiAnswer] = useState<{ answer: string; about: string[]; by?: string; chatId?: string } | { error: string } | null>(null);
@@ -45,15 +59,29 @@ export function MindMap({ analysis, showSecrets, q, ai }: { analysis: Analysis; 
   const mapRouter = useRouter();
 
   const withSecrets = showSecrets && secrets;
-  const nodes = useMemo(() => analysis.nodes.filter((n) => on.has(n.type) && (withSecrets || !n.secret)), [analysis, on, withSecrets]);
+  const focused = focusOn && selected ? selected : null;
+  const nodes = useMemo(() => {
+    const seen = analysis.nodes.filter((n) => withSecrets || !n.secret);
+    if (!focused) return seen.filter((n) => on.has(n.type));
+    // focus: the box and everything linked to it, whatever the filters say
+    const keep = new Set([focused]);
+    for (const e of analysis.edges) if (withSecrets || !e.secret) { if (e.a === focused) keep.add(e.b); if (e.b === focused) keep.add(e.a); }
+    return seen.filter((n) => keep.has(n.id));
+  }, [analysis, on, withSecrets, focused]);
   const ids = useMemo(() => new Set(nodes.map((n) => n.id)), [nodes]);
-  const edges = useMemo(() => analysis.edges.filter((e) => ids.has(e.a) && ids.has(e.b) && (withSecrets || !e.secret)), [analysis, ids, withSecrets]);
+  const edges = useMemo(() => analysis.edges.filter((e) => ids.has(e.a) && ids.has(e.b) && (withSecrets || !e.secret)
+    && (!focused || e.a === focused || e.b === focused)), [analysis, ids, withSecrets, focused]);
   const placed = useMemo(() => layout(
     nodes.map((n) => ({ id: n.id, w: widthOf(n), h: H, group: TYPES.findIndex((t) => t.type === n.type) })),
     edges.map((e) => ({ a: e.a, b: e.b, weight: e.weight })),
   ), [nodes, edges]);
-  const at = useMemo(() => new Map(placed.map((p) => [p.id, p])), [placed]);
+  // where each box is drawn: the layout, unless you dragged it (not in focus view, which is its own small picture)
+  const at = useMemo(() => new Map(placed.map((p) => {
+    const own = dragging?.id === p.id ? dragging : focused ? null : saved[p.id];
+    return [p.id, own ? { ...p, x: own.x, y: own.y } : p];
+  })), [placed, saved, dragging, focused]);
   const fit = useMemo(() => bounds(placed), [placed]);
+  const moved = !focused && placed.some((p) => saved[p.id]);
 
   const sel = selected ? analysis.nodes.find((n) => n.id === selected) ?? null : null;
   const near = useMemo(() => {
@@ -65,6 +93,7 @@ export function MindMap({ analysis, showSecrets, q, ai }: { analysis: Analysis; 
 
   const pick = (id: string | null) => {
     setSelected(id);
+    if (!id) setFocusOn(false);
     const n = id ? analysis.nodes.find((x) => x.id === id) : null;
     if (n && !on.has(n.type)) setOn(new Set([...on, n.type]));
   };
@@ -98,7 +127,15 @@ export function MindMap({ analysis, showSecrets, q, ai }: { analysis: Analysis; 
           Nothing to draw yet. Write NPCs, places, factions and items in their folders and the map builds itself.
         </p>
       ) : (
-        <Canvas key={`${fit.x}|${fit.y}|${fit.w}|${fit.h}`} fit={fit} focus={selected ? at.get(selected) ?? null : null}>
+        <Canvas key={`${fit.x}|${fit.y}|${fit.w}|${fit.h}`} fit={fit} focus={selected ? at.get(selected) ?? null : null}
+          onDrag={focused ? undefined : (id, dx, dy) => setDragging((d) => { const from = d?.id === id ? d : at.get(id); return from ? { id, x: from.x + dx, y: from.y + dy } : d; })}
+          onDragEnd={() => { if (dragging) posStore.set({ ...saved, [dragging.id]: { x: Math.round(dragging.x), y: Math.round(dragging.y) } }); setDragging(null); }}
+          tools={<>
+            {selected && <button type="button" aria-pressed={!!focused} onClick={() => setFocusOn(!focusOn)}
+              className={`h-9 rounded-xl border px-3 text-xs font-bold ${focused ? "border-accent bg-accent text-accent-text" : "border-line bg-surface-2/95 text-soft"}`}>{focused ? "Show everything" : "Only this & its links"}</button>}
+            {moved && !selected && <button type="button" onClick={() => posStore.set(Object.fromEntries(Object.entries(saved).filter(([k]) => !ids.has(k))))}
+              className="h-9 rounded-xl border border-line bg-surface-2/95 px-3 text-xs text-soft">Tidy up</button>}
+          </>}>
           {edges.map((e) => <EdgeLine key={e.id} e={e} at={at} hot={!!sel && (e.a === sel.id || e.b === sel.id)} dim={!!sel && !(e.a === sel.id || e.b === sel.id)} />)}
           {nodes.map((n) => {
             const p = at.get(n.id)!;
@@ -107,7 +144,7 @@ export function MindMap({ analysis, showSecrets, q, ai }: { analysis: Analysis; 
           {sel && edges.filter((e) => e.a === sel.id || e.b === sel.id).map((e) => <EdgeLabel key={"l" + e.id} e={e} at={at} />)}
         </Canvas>
       )}
-      <p className="mt-1.5 text-[11px] text-muted">Drag to move · pinch or +/− to zoom · tap a box{showSecrets ? " · dashed lines come from DM-only notes" : ""}{analysis.edges.some((e) => e.ai) ? " · purple lines were found by the AI" : ""}</p>
+      <p className="mt-1.5 text-[11px] text-muted">Drag the map to move it, drag a box to place it · pinch or +/− to zoom · tap a box{showSecrets ? " · dashed lines come from DM-only notes" : ""}{analysis.edges.some((e) => e.ai) ? " · purple lines were found by the AI" : ""}</p>
       {showSecrets && ai && <AiReadButton ai={ai} />}
 
       {sel ? <Selected n={sel} analysis={analysis} edges={edges} q={q} showSecrets={withSecrets} onPick={pick} /> : (
@@ -186,7 +223,10 @@ function publicOnly(a: Analysis): Analysis {
 }
 
 /** SVG with pan (drag) and zoom (pinch, wheel, buttons). */
-function Canvas({ fit, focus, children }: { fit: { x: number; y: number; w: number; h: number }; focus: { x: number; y: number } | null; children: React.ReactNode }) {
+function Canvas({ fit, focus, children, onDrag, onDragEnd, tools }: {
+  fit: { x: number; y: number; w: number; h: number }; focus: { x: number; y: number } | null; children: React.ReactNode;
+  onDrag?: (id: string, dx: number, dy: number) => void; onDragEnd?: () => void; tools?: React.ReactNode;
+}) {
   const ref = useRef<SVGSVGElement>(null);
   // start readable: if the whole map would make labels tiny, start zoomed in on the middle (Fit shows everything)
   const [view, setView] = useState(() => {
@@ -225,6 +265,7 @@ function Canvas({ fit, focus, children }: { fit: { x: number; y: number; w: numb
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const last = useRef<{ dist: number; cx: number; cy: number } | null>(null);
   const moved = useRef(0);
+  const grabbed = useRef<string | null>(null); // the box being dragged (one finger on a box moves the box, elsewhere the map)
 
   const scaleOf = () => { const r = ref.current!.getBoundingClientRect(); return Math.max(view.w / r.width, view.h / r.height); };
   const zoom = (f: number, cx?: number, cy?: number) => setView((v) => {
@@ -240,7 +281,10 @@ function Canvas({ fit, focus, children }: { fit: { x: number; y: number; w: numb
   return (
     <div className="relative mt-3 overflow-hidden rounded-[18px] border border-line bg-surface">
       <svg ref={ref} viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} className="block h-[clamp(260px,62dvh,460px)] w-full touch-none select-none lg:h-[clamp(460px,70dvh,760px)]" role="group" aria-label="Mind map"
-        onPointerDown={(e) => { pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved.current = 0; last.current = null; }}
+        onPointerDown={(e) => {
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved.current = 0; last.current = null;
+          grabbed.current = pointers.current.size === 1 && onDrag ? (e.target as Element).closest("[data-node]")?.getAttribute("data-node") ?? null : null;
+        }}
         onPointerMove={(e) => {
           const prev = pointers.current.get(e.pointerId);
           if (!prev) return;
@@ -256,14 +300,20 @@ function Canvas({ fit, focus, children }: { fit: { x: number; y: number; w: numb
           }
           const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
           moved.current += Math.abs(dx) + Math.abs(dy);
-          if (moved.current > 4) { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); const s = scaleOf(); setView((v) => ({ ...v, x: v.x - dx * s, y: v.y - dy * s })); }
+          if (moved.current > 4) {
+            (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+            const s = scaleOf();
+            if (grabbed.current && onDrag) onDrag(grabbed.current, dx * s, dy * s);
+            else setView((v) => ({ ...v, x: v.x - dx * s, y: v.y - dy * s }));
+          }
         }}
-        onPointerUp={(e) => { pointers.current.delete(e.pointerId); last.current = null; }}
-        onPointerCancel={(e) => { pointers.current.delete(e.pointerId); last.current = null; }}
+        onPointerUp={(e) => { pointers.current.delete(e.pointerId); last.current = null; if (grabbed.current) { grabbed.current = null; onDragEnd?.(); } }}
+        onPointerCancel={(e) => { pointers.current.delete(e.pointerId); last.current = null; if (grabbed.current) { grabbed.current = null; onDragEnd?.(); } }}
         onClickCapture={(e) => { if (moved.current > 6) { e.stopPropagation(); e.preventDefault(); } }}
         onWheel={(e) => { const c = toWorld(e.clientX, e.clientY); zoom(e.deltaY > 0 ? 1.12 : 1 / 1.12, c.x, c.y); }}>
         {children}
       </svg>
+      {tools && <div className="absolute top-2 left-2 flex gap-1.5">{tools}</div>}
       <div className="absolute bottom-2 right-2 flex flex-col overflow-hidden rounded-xl border border-line bg-surface-2/95">
         <button type="button" aria-label="Zoom in" onClick={() => zoom(1 / 1.3)} className="h-9 w-9 text-lg text-soft">+</button>
         <button type="button" aria-label="Zoom out" onClick={() => zoom(1.3)} className="h-9 w-9 border-t border-line text-lg text-soft">−</button>
@@ -282,7 +332,7 @@ function EdgeLine({ e, at, hot, dim }: { e: MapEdge; at: Map<string, { x: number
 }
 
 function EdgeLabel({ e, at }: { e: MapEdge; at: Map<string, { x: number; y: number }> }) {
-  if (e.label === "connected") return null;
+  if (e.label === "connected" || e.label === "in this plan") return null; // says nothing the colours don't (still listed under "Linked to")
   const a = at.get(e.a)!, b = at.get(e.b)!;
   const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, w = e.label.length * 6 + 12;
   return (
@@ -296,7 +346,7 @@ function EdgeLabel({ e, at }: { e: MapEdge; at: Map<string, { x: number; y: numb
 function NodeBox({ n, x, y, w, selected, dim, onPick }: { n: MapNode; x: number; y: number; w: number; selected: boolean; dim: boolean; onPick: () => void }) {
   const t = T[n.type];
   return (
-    <g role="button" tabIndex={0} aria-label={`${n.label}, ${t.label}${n.noPage ? ", no page yet" : ""}${n.secret ? ", not shared yet" : ""}`} aria-pressed={selected}
+    <g data-node={n.id} role="button" tabIndex={0} aria-label={`${n.label}, ${t.label}${n.noPage ? ", no page yet" : ""}${n.secret ? ", not shared yet" : ""}`} aria-pressed={selected}
       onClick={onPick} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(); } }}
       style={{ cursor: "pointer", opacity: dim ? 0.35 : 1, transition: "opacity 200ms" }} className="outline-none">
       <rect x={x - w / 2} y={y - H / 2} width={w} height={H} rx={10}

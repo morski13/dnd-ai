@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { SessionData } from "@/lib/session-data";
-import { endCombat, startSession } from "./actions";
+import { endCombat, nextTurn, startSession } from "./actions";
 import { DmPanel } from "./parts/dm-panel";
 import { FreeRoll } from "./parts/free-roll";
 import { MonsterCard } from "./parts/monster-card";
@@ -120,6 +120,21 @@ export function SessionView({ data, shops = [] }: { data: SessionData; shops?: {
               : <div key={c.id} className={cls} aria-current={isCurrent ? "true" : undefined}>{inner}</div>;
           })}
         </nav>
+      )}
+      {/* phones: once you scroll, whose turn it is sticks to the top of the screen */}
+      {combat && current && (
+        <div className="sticky top-0 z-10 -mx-5 mt-3 border-b border-accent-line bg-surface-2/95 px-5 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur md:hidden" role="status" aria-live="polite">
+          <div className="mx-auto flex max-w-md items-center gap-3">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-accent">Round {combat.round} · now</span>
+              <span className="block truncate font-semibold">{current.name}{current.controllable && !data.isDm ? " · your turn" : ""}</span>
+            </span>
+            {data.isDm && (
+              <button type="button" disabled={pending} onClick={() => start(async () => { await nextTurn(combat.id); router.refresh(); })}
+                className="h-11 shrink-0 rounded-xl bg-accent px-4 text-sm font-bold text-accent-text">Next turn →</button>
+            )}
+          </div>
+        </div>
       )}
       {combat && current && !current.controllable && (
         <p className="mt-3 text-sm text-muted">Waiting for <strong className="text-text">{current.name}</strong>…</p>

@@ -35,12 +35,27 @@ export async function claimCharacter(_prev: ActionState, formData: FormData): Pr
 // ------------------------------------------------------------------ your campaigns
 type Fail = { error: string };
 
-/** Open another of your campaigns: every screen follows it. */
-export async function switchCampaign(campaignId: string): Promise<Fail | void> {
+/** Where "Build" and "Play" on a campaign card lead. */
+const OPEN_AT = { home: "/", build: "/campaign", characters: "/characters", play: "/session", screen: "/campaign/screen" } as const;
+export type OpenAt = keyof typeof OPEN_AT;
+
+/** Open another of your campaigns: every screen follows it. `at` picks the screen it opens on. */
+export async function switchCampaign(campaignId: string, at: OpenAt = "home"): Promise<Fail | void> {
+  refresh();
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_active_campaign", { p_campaign: campaignId });
   if (error) return { error: error.message };
-  redirect("/");
+  redirect(OPEN_AT[at] ?? "/");
+}
+
+/** DM: mark a campaign as a one-shot (or a long campaign again). */
+export async function setOneShot(campaignId: string, oneShot: boolean): Promise<Fail | { ok: true }> {
+  refresh();
+  const supabase = await createClient();
+  const { data: camp, error: readError } = await supabase.from("campaigns").select("settings").eq("id", campaignId).maybeSingle();
+  if (readError || !camp) return { error: readError?.message ?? "Only the DM who made it can change that." };
+  const { error } = await supabase.from("campaigns").update({ settings: { ...((camp.settings ?? {}) as Record<string, unknown>), one_shot: oneShot } }).eq("id", campaignId);
+  return error ? { error: error.message } : { ok: true };
 }
 
 /** Start a new campaign. You become its DM, and it opens right away. */
@@ -49,11 +64,15 @@ export async function createCampaign(_prev: ActionState, formData: FormData): Pr
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "Give your campaign a name." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("create_campaign", {
+  const { data: id, error } = await supabase.rpc("create_campaign", {
     p_name: name, p_rule_set: String(formData.get("rules") ?? "2024"), p_home_base: String(formData.get("home") ?? ""),
   });
   if (error) return { error: error.message };
-  redirect("/");
+  if (formData.get("kind") === "one_shot" && id) {
+    const set = await setOneShot(String(id), true);
+    if ("error" in set) return { error: set.error };
+  }
+  redirect("/campaign");
 }
 
 export async function leaveCampaign(campaignId: string): Promise<Fail | void> {

@@ -117,8 +117,9 @@ function Card({ c, color, isMine, canClaim }: {
   canClaim: boolean;
 }) {
   const level = c.classLevels.reduce((sum, cl) => sum + (cl.level ?? 0), 0);
+  const hp = c.hpCurrent ?? c.hpMax;
+  const pct = c.hpMax ? Math.max(0, Math.min(1, (hp ?? 0) / c.hpMax)) : 0;
   const stats = [
-    c.hpMax != null && `HP ${c.hpMax}`,
     c.ac != null && `AC ${c.ac}`,
     c.speed != null && `Speed ${c.speed}`,
   ].filter(Boolean) as string[];
@@ -138,11 +139,27 @@ function Card({ c, color, isMine, canClaim }: {
           <h2 className="truncate text-lg font-bold">{c.name}</h2>
           <p className="text-sm text-muted">{classLine(c)}</p>
         </div>
-        {level > 0 && <p className="font-heading text-3xl font-bold">{level}</p>}
+        {level > 0 && (
+          <p className="flex shrink-0 flex-col items-center leading-none">
+            <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted">Level</span>
+            <span className="font-heading text-3xl font-bold">{level}</span>
+          </p>
+        )}
       </div>
 
+      {c.hpMax != null && (
+        <div className="mt-4">
+          <div className="flex items-baseline justify-between text-sm">
+            <span className="text-muted">HP</span>
+            <span className="text-soft">{hp} / {c.hpMax}{hp === 0 ? " · down" : ""}</span>
+          </div>
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-bg" aria-hidden>
+            <div className="h-full rounded-full" style={{ width: `${pct * 100}%`, background: pct > 0.5 ? "#7fc25b" : pct > 0.25 ? "#e0b04a" : "#e8665a" }} />
+          </div>
+        </div>
+      )}
       {stats.length > 0 && (
-        <div className="mt-4 grid grid-cols-3 gap-2">
+        <div className="mt-3 grid grid-cols-2 gap-2">
           {stats.map((s) => (
             <p key={s} className="flex h-11 items-center justify-center rounded-xl bg-bg text-sm text-soft">
               {s}

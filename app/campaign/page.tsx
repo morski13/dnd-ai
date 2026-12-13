@@ -49,7 +49,11 @@ async function Campaign({ searchParams }: { searchParams: SP }) {
         <div className="min-w-0">
           <p className="text-xs uppercase tracking-[0.12em] text-muted">Campaign</p>
           <h1 className="mt-1 font-heading text-3xl font-bold leading-tight">{data.campaign.name}</h1>
+          <Link href="/campaigns" className="mt-1 inline-flex min-h-9 items-center text-sm text-accent underline">Switch campaign</Link>
         </div>
+        {data.isDm && !asPlayer && (
+          <Link href="/campaign/screen" className="mt-1 shrink-0 rounded-xl bg-accent px-3 py-2 text-sm font-bold text-accent-text">DM screen</Link>
+        )}
         {data.isDm && (
           <Link href={tabHref(tab, !asPlayer)} className={`mt-1 shrink-0 rounded-xl border px-3 py-2 text-sm ${asPlayer ? "border-accent bg-accent-surface text-accent" : "border-line text-soft"}`}>
             {asPlayer ? "DM view" : "Player view"}

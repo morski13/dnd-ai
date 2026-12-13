@@ -5,7 +5,7 @@ import { getHomeData } from "@/lib/home-data";
 import type { lastSessionStrip } from "@/lib/stats-data";
 import { logOut } from "./auth-actions";
 import { BottomNav } from "./components/bottom-nav";
-import { CubeIcon, DieIcon, MapIcon, PersonIcon, SparkIcon, StatsIcon, SwordsIcon } from "./components/icons";
+import { CubeIcon, DieIcon, MapIcon, PersonIcon, ScrollIcon, SparkIcon, StatsIcon, SwordsIcon } from "./components/icons";
 import { JoinForm } from "./join-form";
 import { Logo } from "./components/logo";
 import { StartSessionButton } from "./session/start-button";
@@ -66,12 +66,13 @@ async function Home() {
     data.isDm
       ? { Icon: SwordsIcon, title: "Fight planner", sub: "DM · plan & balance fights", href: "/fights" }
       : { Icon: SwordsIcon, title: "Practice fight", sub: "How would you do? Uses your real dice", href: "/practice" },
+    ...(data.isDm ? [{ Icon: ScrollIcon, title: "DM screen", sub: "Trackers, read-aloud text, the party", href: "/campaign/screen" }] : []),
     ...(data.isDm ? [{ Icon: MapIcon, title: "Battle maps", sub: "DM · upload maps, fit the squares", href: "/maps" }] : []),
     { Icon: SparkIcon, title: "The Tavern", sub: "Ask the AI: rules, combos, lore", href: "/tavern" },
     { Icon: SparkIcon, title: "Homebrew", sub: data.isDm ? "Monsters, spells, feats, subclasses" : "Ask your DM for a spell, feat or subclass", href: "/homebrew" },
   ];
   // what each role reaches for first: players their characters, dice and the AI; the DM the fight planner and the campaign
-  const first = data.isDm ? ["Fight planner", campaign.name, "Battle maps"] : ["Your characters", "Dice", "The Tavern"];
+  const first = data.isDm ? ["DM screen", "Fight planner", campaign.name] : ["Your characters", "Dice", "The Tavern"];
   tiles.sort((a, b) => (first.indexOf(a.title) + 1 || 99) - (first.indexOf(b.title) + 1 || 99));
 
   return (
