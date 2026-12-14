@@ -5,12 +5,13 @@ import { getHomeData } from "@/lib/home-data";
 import type { lastSessionStrip } from "@/lib/stats-data";
 import { logOut } from "./auth-actions";
 import { BottomNav } from "./components/bottom-nav";
-import { MapIcon, PersonIcon, ScrollIcon, SparkIcon, SwordsIcon } from "./components/icons";
+import { ChatIcon, MapIcon, PersonIcon, ScrollIcon, SparkIcon, SwordsIcon } from "./components/icons";
 import { JoinForm } from "./join-form";
 import { Logo } from "./components/logo";
 import { StartSessionButton } from "./session/start-button";
 import { PartyLevelCard } from "./party-level";
 import { InstallApp } from "./components/install-app";
+import { WhatsAppShare } from "./components/whatsapp-share";
 
 export default function HomePage() {
   return (
@@ -59,6 +60,7 @@ async function Home() {
       { Icon: MapIcon, title: "Battle maps", sub: "Upload maps, fit the squares", href: "/maps" },
     ]
     : [{ Icon: SwordsIcon, title: "Practice fight", sub: "How would you do? Uses your real dice", href: "/practice" }];
+  tools.push({ Icon: ChatIcon, title: data.unreadMessages ? `Messages · ${data.unreadMessages} new` : "Messages", sub: data.isDm ? "Whisper to one player" : "Whisper to the DM or a friend", href: "/messages" });
   const extras = [{ title: "The Tavern", sub: "ask the AI", href: "/tavern" }, { title: "Homebrew", sub: data.isDm ? "monsters, spells" : "ask your DM", href: "/homebrew" }];
 
   return (
@@ -87,7 +89,11 @@ async function Home() {
           <Link href="/session" className="mt-5 inline-flex h-12 items-center rounded-xl bg-accent px-6 text-[15px] font-bold text-accent-text">
             Join the table
           </Link>
-        ) : data.isDm ? (
+        ) : null}
+        {live && data.isDm ? (
+          <div className="mt-3"><WhatsAppShare label="Tell the group" path="/session" text={`Session ${data.activeSessionNumber} of ${campaign.name} is live! Grab your dice and join the table: {link}`} /></div>
+        ) : null}
+        {live ? null : data.isDm ? (
           <StartSessionButton />
         ) : (
           <p className="mt-5 text-sm text-muted">Waiting for the DM to start.</p>
@@ -103,6 +109,7 @@ async function Home() {
           <p className="mt-2 font-heading text-2xl font-bold tracking-[0.2em] text-accent lg:mt-auto lg:text-3xl">
             {campaign.inviteCode}
           </p>
+          <div className="mt-3"><WhatsAppShare label="Send to the group" text={`Join our D&D ${campaign.name ? `campaign "${campaign.name}"` : "campaign"}! Make an account at {link} and enter the invite code ${campaign.inviteCode}`} /></div>
         </section>
       ) : (
         <section className="hidden flex-col justify-center rounded-2xl border border-line bg-surface-2 p-6 lg:flex">
@@ -115,7 +122,7 @@ async function Home() {
 
       {/* the few tools the bottom menu doesn't have */}
       <section className="mt-5" aria-label="Tools">
-        <ul className="flex flex-col gap-2 md:grid md:grid-cols-3 md:gap-3">
+        <ul className="flex flex-col gap-2 md:grid md:grid-cols-2 md:gap-3 lg:grid-cols-4">
           {tools.map(({ Icon, title, sub, href }, i) => (
             <li key={title} className="animate-rise" style={{ "--i": i } as React.CSSProperties}>
               <Link href={href} className="flex min-h-16 items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 transition-colors active:border-accent md:hover:border-accent-line">

@@ -1,4 +1,5 @@
 "use client";
+import { WhatsAppShare } from "../components/whatsapp-share";
 import { useActionState, useState, useTransition } from "react";
 import type { MyCampaign } from "@/lib/campaigns-data";
 import { createCampaign, leaveCampaign, newInviteCode, setOneShot, switchCampaign, type ActionState, type OpenAt } from "../campaign-actions";
@@ -76,6 +77,7 @@ function Item({ c, i }: { c: MyCampaign; i: number }) {
             <p className="font-heading text-lg font-bold tracking-[0.2em] text-accent">{code}</p>
             <button type="button" disabled={pending} onClick={() => start(async () => { const r = await newInviteCode(c.id); if ("error" in r) setError(r.error); else setCode(r.code); })}
               className="inline-flex min-h-10 items-center px-1 text-xs text-muted underline">New code</button>
+            <WhatsAppShare text={`Join our D&D ${oneShot ? "one-shot" : "campaign"} "${c.name}"! Make an account at {link} and enter the invite code ${code}`} />
           </>}
           {c.role === "dm" && (
             <button type="button" disabled={pending} onClick={() => start(async () => { const r = await setOneShot(c.id, !oneShot); if ("error" in r) setError(r.error); else setShot(!oneShot); })}

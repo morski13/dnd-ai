@@ -1,4 +1,5 @@
 // Loads one character for the character sheet, as the logged-in user.
+import { cleanCompanions, type Companion } from "@/lib/companions";
 import { homebrewSpells } from "./books/server";
 import { toSpellInfo } from "./campaign-homebrew";
 import { notFound, redirect } from "next/navigation";
@@ -18,6 +19,7 @@ export type Resource = { name: string; max: number; used?: number; recharge?: st
 export type Feature = { name: string; source?: string; description?: string; feat?: boolean };
 
 export type FullCharacter = SheetCharacter & {
+  companions?: Companion[];
   id: string;
   campaign_id: string;
   name: string;
@@ -40,7 +42,7 @@ export type FullCharacter = SheetCharacter & {
 
 const COLUMNS =
   "id, campaign_id, name, species, class_levels, ability_scores, hp_max, hp_current, temp_hp, ac, speed, " +
-  "proficiencies, features, inventory, spells, resources, sheet_values, attacks, owner_user_id, rule_set, hit_dice_used, concentration, homebrew, inspiration";
+  "proficiencies, features, inventory, spells, resources, sheet_values, attacks, owner_user_id, rule_set, hit_dice_used, concentration, homebrew, inspiration, companions";
 
 export const SPELL_COLUMNS =
   "name, level, school, classes, casting_time, ritual, range, components, duration, concentration, description, higher_levels, action, roll";
@@ -61,7 +63,7 @@ export async function loadCharacter(id: string) {
   let data = first.data;
   // a newer column not in the database yet (SQL file not run): load without it instead of "not found"
   if (first.error && /column/i.test(first.error.message)) {
-    ({ data } = await supabase.from("characters").select(COLUMNS.replace(", inspiration", "")).eq("id", id).maybeSingle());
+    ({ data } = await supabase.from("characters").select(COLUMNS.replace(", inspiration", "").replace(", companions", "")).eq("id", id).maybeSingle());
   }
   const character = data as unknown as FullCharacter | null;
   if (!character) return empty;
@@ -81,6 +83,7 @@ export async function loadCharacter(id: string) {
   character.sheet_values ??= {};
   character.hit_dice_used ??= {};
   character.homebrew ??= {};
+  character.companions = cleanCompanions(character.companions);
 
   const [{ data: spells }, { data: member }, gear] = await Promise.all([
     character.spells.known.length

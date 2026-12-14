@@ -21,3 +21,9 @@ AI_3_SECRETS=no
 # Optional per AI: AI_2_NAME=gemini (name shown to the DM), AI_2_JSON_MODE=off (if it rejects strict JSON).
 # Model names change: check each provider's model list if one says "model not found".
 # Cerebras is no longer free (trial credits only), so it's not in this list.
+
+# Session notes (recording the table → text). Optional: without these, a Groq or OpenAI AI above is used for
+# speech-to-text too (Groq: whisper-large-v3-turbo, free). Set them to use another service.
+# AI_AUDIO_BASE_URL=https://api.groq.com/openai/v1
+# AI_AUDIO_API_KEY=
+# AI_AUDIO_MODEL=whisper-large-v3-turbo

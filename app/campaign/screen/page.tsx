@@ -29,9 +29,10 @@ async function Screen() {
           <p className="text-xs uppercase tracking-[0.12em] text-muted">DM screen{data.campaign.oneShot ? " · one-shot" : ""}</p>
           <h1 className="mt-1 font-heading text-3xl font-bold leading-tight">{data.campaign.name}</h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Link href="/campaign" className="inline-flex h-10 items-center rounded-xl border border-line px-3 text-sm text-soft">Notes</Link>
           <Link href="/campaign?tab=map" className="inline-flex h-10 items-center rounded-xl border border-line px-3 text-sm text-soft">Mind map</Link>
+          <Link href="/campaign/notes" className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-sm text-soft"><span className="h-2 w-2 rounded-full bg-danger" aria-hidden />Record</Link>
           <Link href="/session" className="inline-flex h-10 items-center rounded-xl bg-accent px-3 text-sm font-bold text-accent-text">Session mode</Link>
         </div>
       </header>

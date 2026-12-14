@@ -40,6 +40,7 @@ import { PortraitButton } from "../../components/map/portrait";
 import { asShown, useDice } from "../../components/dice/dice-provider";
 import { useWarmRolls } from "../../components/dice/use-warm-rolls";
 import { BestMoves } from "./parts/best-moves";
+import { Companions } from "./parts/companions";
 import { FeaturesTab } from "./parts/features-tab";
 import { GearTab } from "./parts/gear-tab";
 import type { Gear } from "@/lib/items-data";
@@ -757,6 +758,7 @@ export function CharacterSheet({ character, canEdit, library: initialLibrary, fe
             <OptionGroup title="Spells" items={spellOptions} c={c} canEdit={canEdit} pending={pending} resourceLeft={resourceLeft} practice={practice} onUse={(o) => doRoll({ kind: "use", key: o.key })}
               empty={c.spells?.ability ? "No damage or healing spells yet. See the Spells tab." : undefined} />
             <OptionGroup title="Class tricks" items={boosts} c={c} canEdit={canEdit} pending={pending} resourceLeft={resourceLeft} practice={practice} onUse={(o) => doRoll({ kind: "use", key: o.key })} />
+            <Companions characterId={character.id} initial={character.companions ?? []} canEdit={canEdit && !practice} />
           </div>
         )}
 

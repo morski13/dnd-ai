@@ -1,5 +1,6 @@
 // Loads everything the Home screen needs, as the logged-in user.
 // The database's security rules decide what this user is allowed to see.
+import { unreadCount } from "@/lib/messages-data";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -49,7 +50,7 @@ export async function getHomeData() {
   const isDm = membership.role === "dm" || membership.role === "co_dm";
 
   // Run the remaining lookups at the same time.
-  const [characters, partySize, lastSession, activeSession, myRolls, campaigns, strip] = await Promise.all([
+  const [characters, partySize, lastSession, activeSession, myRolls, campaigns, strip, unread] = await Promise.all([
     supabase.from("characters").select("id, name, class_levels", { count: "exact" })
       .eq("campaign_id", campaign.id).eq("owner_user_id", userId).order("name"),
     supabase.from("characters").select("id, name, class_levels", { count: "exact" })
@@ -63,6 +64,7 @@ export async function getHomeData() {
       .eq("campaign_id", campaign.id).eq("rolled_by", userId),
     supabase.from("campaign_members").select("campaign_id", { count: "exact", head: true }).eq("user_id", userId),
     lastSessionStrip(supabase, campaign.id, userId).catch(() => null),
+    unreadCount(supabase, campaign.id, userId),
   ]);
 
   return {
@@ -93,5 +95,6 @@ export async function getHomeData() {
     myRolls: myRolls.count ?? 0,
     campaignCount: campaigns.count ?? 1,
     strip,
+    unreadMessages: unread,
   } as const;
 }

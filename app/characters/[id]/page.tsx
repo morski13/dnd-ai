@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { getCharacterSheet } from "@/lib/character-data";
 import { BottomNav } from "../../components/bottom-nav";
 import { LookProvider, Zoomed } from "./look";
+import { SaveOffline } from "./save-offline";
 import { CharacterSheet } from "./sheet";
 
 export default function CharacterPage({ params }: { params: Promise<{ id: string }> }) {
@@ -26,6 +27,9 @@ async function Sheet({ params }: { params: Promise<{ id: string }> }) {
         <Zoomed>
           <CharacterSheet character={character} canEdit={canEdit} library={library} featText={featText} gear={gear} levelPlan={levelPlan} portrait={portrait} live={live} levelUpTo={levelUpTo} party={party} />
         </Zoomed>
+        {/* a copy on the phone, so this sheet opens with no signal (app/offline) */}
+        <SaveOffline id={character.id} name={character.name} sheetStyle={sheetStyle}
+          props={{ character, canEdit, library, featText, gear, levelPlan, portrait, live, levelUpTo, party }} />
       </main>
       <BottomNav active="characters" />
     </LookProvider>

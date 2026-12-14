@@ -1,6 +1,7 @@
 // Session recap: what happened in one session. Opens by itself when a session ends (DM's or the players'),
 // and from Statistics. Numbers come from the same rules as the statistics; the story is written by the AI
 // from those numbers only.
+import { WhatsAppShare } from "@/app/components/whatsapp-share";
 import { ShareButton } from "../../components/share-card";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -94,6 +95,7 @@ async function Recap({ searchParams }: { searchParams: SP }) {
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <ShareButton label="Share this session" card={{ kicker: `Session ${d.session.number}${d.session.title ? ` · ${d.session.title}` : ""}`, big: String(r.party.damage), emoji: "⚔️",
               title: "damage dealt by the party", sub: `${r.party.nat20} natural 20s · ${r.party.kills} enemies down · ${r.party.healing} healed`, campaign: d.campaignName }} />
+            <WhatsAppShare path="/stats/recap" text={`Session ${d.session.number} of ${d.campaignName}${d.session.title ? ` (${d.session.title})` : ""}: the party dealt ${r.party.damage} damage, rolled ${r.party.nat20} natural 20s, downed ${r.party.kills} enemies and healed ${r.party.healing}.${r.mvp ? ` MVP: ${r.mvp} 👑` : ""} Full recap: {link}`} />
             <Link href="/stats/wrapped" className="inline-flex min-h-9 items-center text-xs font-bold text-accent underline">Campaign Wrapped ›</Link>
           </div>
 

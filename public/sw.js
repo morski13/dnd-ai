@@ -1,13 +1,31 @@
 // Leomund's Tiny Hut service worker: keeps the app's own files (code, styles, fonts, icons, dice textures)
 // on the device, so screens open faster and the app starts quicker the next time.
-// Pages and data are never stored here: they always come fresh from the server (they're private and live).
-const CACHE = "tiny-hut-static-v2";
+// Pages and data are not stored here (they are private and live). The one exception is /offline: it draws sheets the player saved on their own device (localStorage), so it and its scripts are kept.
+const CACHE = "tiny-hut-static-v3";
 const OFFLINE = "/offline"; // shown when a page can't load without internet
 const STATIC = /^\/(_next\/static\/|icons\/|apple-icon|icon\.svg|favicon\.ico)/;
 
+// The offline page draws saved character sheets (app/offline), so it needs its own code too: keep the page
+// and every script and style it loads. Done when the worker installs and each time a sheet is saved for offline.
+async function keepOffline() {
+  const cache = await caches.open(CACHE);
+  const res = await fetch(new Request(OFFLINE, { cache: "reload" }));
+  if (!res.ok) return;
+  const html = await res.clone().text();
+  await cache.put(OFFLINE, res);
+  const files = [...new Set([...html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, "&")))];
+  await Promise.all(files.map(async (f) => { if (!(await cache.match(f))) { const r = await fetch(f); if (r.ok) await cache.put(f, r); } }));
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.add(new Request(OFFLINE, { cache: "reload" }))).catch(() => {}));
+  event.waitUntil(keepOffline().catch(() => {}));
   self.skipWaiting();
+});
+let lastKeep = 0;
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "refresh-offline" || Date.now() - lastKeep < 10 * 60 * 1000) return; // at most every 10 minutes
+  lastKeep = Date.now();
+  event.waitUntil?.(keepOffline().catch(() => {}));
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
