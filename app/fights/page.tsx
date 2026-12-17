@@ -45,6 +45,7 @@ async function Fights() {
               </div>
               {f.summary?.tier && <TierBadge tier={f.summary.tier} />}
             </Link>
+            <Link href={`/fights/${f.id}/sheet`} className="mt-1 flex min-h-10 items-center justify-end px-2 text-sm font-semibold text-accent">Borbeni list →</Link>
           </li>
         ))}
       </ul>

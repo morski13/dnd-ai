@@ -91,7 +91,10 @@ export function FightBuilder({ fight, characters, library, campaignMonsters, his
 
   return (
     <>
-      <Link href="/fights" className="text-sm text-muted">← All fights</Link>
+      <div className="flex items-center justify-between gap-2">
+        <Link href="/fights" className="text-sm text-muted">← All fights</Link>
+        <Link href={`/fights/${fight.id}/sheet`} className="inline-flex h-10 items-center rounded-xl bg-accent px-4 text-sm font-bold text-accent-text">Borbeni list →</Link>
+      </div>
       <input
         value={name}
         onChange={(e) => { setName(e.target.value); setDirty(true); setSaved(null); }}

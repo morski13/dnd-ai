@@ -7,6 +7,7 @@
 //   out of free uses, down or broken. More options (names, "never send DM-only notes", JSON mode) in lib/ai/providers.ts.
 // No AI_BASE_URL → the AI buttons simply don't show and the free smart reader does everything.
 // Server only: only import this from server code (it reads the secret keys).
+import { fitMessages, shrinkPlan, tooLarge } from "./fit";
 import { readLimits, restAfter } from "./limits";
 import { label, readProviders, type Provider } from "./providers";
 import { aiStore, blankState, utcDay, type ProviderState } from "./store";
@@ -114,6 +115,13 @@ async function attempt(p: Provider, messages: ChatMessage[], opts: ChatOpts, tim
   if (jsonMode) body.response_format = { type: "json_object" };
 
   let r = await send(p, body, timeoutMs);
+  // too big for this AI (Groq free tier: ~8,000 tokens a minute): shorten the text to fit and ask once more
+  const big = r.ok ? null : tooLarge(r.status, r.raw);
+  const plan = big && shrinkPlan(big.limit, big.requested, Number(body.max_tokens));
+  if (plan) {
+    Object.assign(body, { messages: fitMessages(messages, plan.ratio), max_tokens: plan.maxTokens });
+    r = await send(p, body, timeoutMs);
+  }
   if (!r.ok && jsonMode && r.status === 400 && /json|failed_generation/i.test(r.raw)) {
     // Strict JSON mode refused the answer (often: a "thinking" model ran out of room mid-answer).
     // If the refused answer still holds a usable object, take it; otherwise ask again without strict mode and with more room.

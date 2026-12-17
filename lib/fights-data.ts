@@ -1,5 +1,6 @@
 // Fight planner data (DM only).
 import { notFound, redirect } from "next/navigation";
+import { cleanTrackers, expandEntries, type SheetStats } from "./fight-sheet";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import type { CharacterForSim, MonsterStats } from "@/lib/encounter/build";
@@ -104,4 +105,49 @@ export async function getPractice() {
     loadHistory(supabase, campaignId, characters.map((c) => c.id)),
   ]);
   return { characters, library: (spells ?? []) as SpellInfo[], history };
+}
+
+/** The DM's fight sheet: the saved fight with the full stat block (book text included) of every creature in it. */
+export async function getFightSheet(id: string) {
+  const { supabase, campaignId, isDm } = await requireDm();
+  if (!campaignId || !isDm) redirect("/");
+  const { data: fight } = await supabase.from("encounters").select("id, name, data").eq("id", id).eq("campaign_id", campaignId).maybeSingle();
+  if (!fight) notFound();
+  const d = (fight.data ?? {}) as Partial<FightData> & { trackers?: unknown; notes?: unknown };
+  const entries = (d.entries ?? []) as SavedEntry[];
+  const campIds = entries.filter((e) => e.source === "campaign").map((e) => e.ref);
+  const srdNames = entries.filter((e) => e.source === "srd").map((e) => e.ref);
+  const [{ data: camp }, { data: srd }, { data: chars }] = await Promise.all([
+    campIds.length ? supabase.from("monsters").select("id, name, ac, hp_max, stat_block").in("id", campIds) : Promise.resolve({ data: [] as { id: string; name: string; ac: number; hp_max: number; stat_block: unknown }[] }),
+    srdNames.length ? supabase.from("srd_monsters").select("name, data").in("name", srdNames) : Promise.resolve({ data: [] as { name: string; data: unknown }[] }),
+    supabase.from("characters").select("id, name, ac, hp_max, ability_scores, proficiencies, class_levels, spells").eq("campaign_id", campaignId).order("name"),
+  ]);
+  const full: Record<string, SheetStats | undefined> = {};
+  for (const e of entries) {
+    if (e.source === "campaign") {
+      const m = (camp ?? []).find((x) => x.id === e.ref);
+      if (m) full[e.id] = { ...(m.stat_block as SheetStats), name: m.name, ac: m.ac, hp: m.hp_max };
+    } else if (e.source === "srd") {
+      const m = (srd ?? []).find((x) => x.name === e.ref);
+      if (m) full[e.id] = m.data as SheetStats;
+    }
+  }
+  const ids = d.characterIds ?? null;
+  const party = (chars ?? []).filter((c) => !ids || ids.includes(c.id as string)).map((c) => {
+    const ab = (c.ability_scores ?? {}) as Record<string, number>;
+    const prof = (c.proficiencies ?? {}) as { skills?: string[]; expertise?: string[] };
+    const lvl = ((c.class_levels ?? []) as { level: number }[]).reduce((a, x) => a + (x.level || 0), 0) || 1;
+    const pb = 2 + Math.floor((lvl - 1) / 4);
+    const mod = (k: string) => Math.floor(((ab[k] ?? 10) - 10) / 2);
+    const perc = 10 + mod("WIS") + (prof.skills?.includes("Perception") ? pb * (prof.expertise?.includes("Perception") ? 2 : 1) : 0);
+    const sp = (c.spells ?? {}) as { ability?: string };
+    return { id: c.id as string, name: c.name as string, ac: (c.ac as number) ?? 10, hp: (c.hp_max as number) ?? 0, passive: perc, spellDc: sp.ability ? 8 + pb + mod(sp.ability) : null };
+  });
+  return {
+    fight: { id: fight.id as string, name: fight.name as string },
+    creatures: expandEntries(entries, full),
+    trackers: cleanTrackers(d.trackers),
+    notes: typeof d.notes === "string" ? d.notes.slice(0, 4000) : "",
+    party,
+  };
 }

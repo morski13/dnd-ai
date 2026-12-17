@@ -89,12 +89,24 @@ describe("AI backups", () => {
     two();
     process.env.AI_3_BASE_URL = "http://third/v1"; process.env.AI_3_MODEL = "c";
     stub(() => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } }); },
+      reply(413, { error: { message: "Request too large for model: tokens per minute" } }),
       reply(413, { error: { message: "Request too large for model: tokens per minute" } }), ok("third"));
     const r = await chatWith([{ role: "user", content: "x" }]);
     expect(r.by.model).toBe("c");
     const st = await aiStatus();
     expect(st[0].state).toBe("resting"); // unreachable: short rest
     expect(st[1].state).toBe("problem"); // too big: not rested, it can take smaller requests
+  });
+  it("too big (Groq free tier) → shortens the text and asks the same AI again", async () => {
+    two();
+    stub(reply(413, { error: { message: "Request too large for model `m` on tokens per minute (TPM): Limit 8000, Requested 10542, please reduce your message size" } }), ok("fits now"));
+    const r = await chatWith([{ role: "user", content: "a".repeat(30000) + " pitanje?" }]);
+    expect(r.text).toBe("fits now");
+    expect(r.by.model).toBe(process.env.AI_MODEL);
+    expect(calls).toHaveLength(2);
+    const sent = (calls[1].body.messages as { content: string }[])[0].content;
+    expect(sent.length).toBeLessThan(21000);
+    expect(sent.endsWith("pitanje?")).toBe(true);
   });
   it("never sends DM-only notes to an AI marked SECRETS=no", async () => {
     two();
